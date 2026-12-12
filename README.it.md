@@ -217,13 +217,9 @@ senza fase di build.
 
 ```bash
 npm test             # test unitari di punteggio, storico, helper e traduzioni (Node 20+)
-npm install && npx playwright install chromium   # una volta, per i due comandi seguenti
+npm install && npx playwright install chromium   # una volta, per il comando seguente
 npm run test:e2e     # test nel browser con un Home Assistant simulato
-npm run screenshots  # rigenera le immagini in images/ con dati dimostrativi
 ```
-
-Il progetto include una guida [`CLAUDE.md`](CLAUDE.md) e comandi per
-[Claude Code](https://claude.com/claude-code) (`/publish`, `/release`).
 
 ## Avvertenza
 

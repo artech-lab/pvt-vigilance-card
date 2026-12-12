@@ -5,3 +5,10 @@ test-results/
 Thumbs.db
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Maintainer-only files (kept on disk, not published)
+.claude/
+CLAUDE.md
+PUBLISHING.md
+.vscode/
+scripts/screenshots.cjs

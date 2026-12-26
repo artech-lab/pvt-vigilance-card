@@ -124,6 +124,7 @@ Every option is available in the visual editor. All of them are optional.
 | `isi_min` / `isi_max` | `1` / `4` | Random wait between stimuli, in seconds |
 | `lapse_ms` | `355` | Reaction time counted as a lapse |
 | `warmup` | `2` | First stimuli excluded from the results (0-5) |
+| `fullscreen_test` | `true` | Run the test on the full page; `false` keeps it inside the card |
 | `offset_touch` | `0` | Milliseconds subtracted from touch responses |
 | `offset_mouse` | `0` | Milliseconds subtracted from mouse responses |
 | `offset_keyboard` | `0` | Milliseconds subtracted from Space / Enter responses |
@@ -169,6 +170,10 @@ Browsers add latency that changes between devices. The card reduces it where sof
   it was requested, so rendering delays are excluded.
 - **Responses** use the hardware timestamp of the input event, so a busy page does not slow your time down.
 - **Warm-up** trials absorb the slower first reactions.
+- **Lost frames**: the result screen shows the frames lost when a number appears or while it is visible, the
+  excluded stimuli and the refresh rate of the screen. If a frame is lost just as the number appears, that stimulus is
+  not scored (at most 5 per test); frames lost later are only counted. The count sees the delays of the page, not
+  those inside the screen or the touch sensor. These values are not saved.
 - **Input compensation**: touchscreens usually add 50-80 ms compared with a mouse, a delay that software
   cannot measure. To compare devices, take 3-4 tests on each in similar conditions, then set the difference
   of the mean times as `offset_touch` (or `offset_mouse`). The result screen shows the input that was used.

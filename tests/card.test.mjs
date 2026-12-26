@@ -28,7 +28,7 @@ vm.runInContext(
   " PVT_INPUT_HELPERS, PVT_TEMPLATE_HELPERS, PVT_HELPER_KEYS, pvtSlug, pvtTemplateState, pvtCreateHelpers," +
   " PVT_CLOCK_MIN_TESTS, pvtLayout, pvtPeriod, pvtFormData, pvtBandText, pvtMeanDiff, pvtClockBands, pvtClockBest," +
   " pvtClockLevel, pvtClockLegend, pvtClockDomain, pvtClockSegment, pvtClockHit, pvtClockSvg, pvtDays, pvtMonths," +
-  " pvtSlotsAgg, pvtAxis, pvtPeriodSvg, PvtVigilanceCard };",
+  " pvtSlotsAgg, pvtAxis, pvtPeriodSvg, pvtFrameMs, pvtLostFrames, PvtVigilanceCard };",
   ctx
 );
 const api = ctx.__api;
@@ -37,6 +37,16 @@ const plain = (o) => JSON.parse(JSON.stringify(o));
 test("the card registers itself in the card picker", () => {
   assert.equal(ctx.window.customCards.length, 1);
   assert.equal(ctx.window.customCards[0].type, "pvt-vigilance-card");
+});
+
+test("lost frames: median interval, tolerance for variable refresh rates", () => {
+  assert.equal(api.pvtFrameMs([]), 1000 / 60);
+  assert.equal(api.pvtFrameMs([...Array(20).fill(8.3), 90, 120]), 8.3);
+  assert.equal(api.pvtLostFrames(16.7, 16.7), 0);
+  assert.equal(api.pvtLostFrames(16.7, 8.3), 0, "120 Hz screen that moves to 60 Hz");
+  assert.equal(api.pvtLostFrames(33.4, 16.7), 1);
+  assert.equal(api.pvtLostFrames(33.3, 33.3), 0, "30 Hz power saving");
+  assert.equal(api.pvtLostFrames(83.5, 16.7), 4);
 });
 
 test("source file is clean UTF-8 (no BOM, LF, no invisible characters)", () => {

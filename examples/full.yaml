@@ -12,6 +12,7 @@ isi_min: 1                        # seconds between stimuli, minimum
 isi_max: 4                        # seconds between stimuli, maximum
 lapse_ms: 355                     # reaction time counted as a lapse
 warmup: 2                         # first stimuli not scored, 0-5
+fullscreen_test: true             # false: the test stays inside the card
 offset_touch: 0                   # ms subtracted from touch responses
 offset_mouse: 0                   # ms subtracted from mouse responses
 offset_keyboard: 0                # ms subtracted from Space / Enter responses

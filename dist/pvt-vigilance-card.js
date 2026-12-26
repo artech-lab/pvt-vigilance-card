@@ -25,7 +25,7 @@
  * The source is UTF-8 (no BOM, LF). Invisible characters are written as \u escapes.
  */
 
-const PVT_VERSION = "2.0.1";
+const PVT_VERSION = "2.1.0";
 const PVT_TAG = "pvt-vigilance-card";
 const PVT_EDITOR_TAG = PVT_TAG + "-editor";
 const PVT_REPO_URL = "https://github.com/artech-lab/pvt-vigilance-card";
@@ -45,6 +45,7 @@ const PVT_DEFAULTS = {
   isi_max: 4,
   lapse_ms: 355,
   warmup: 2,
+  fullscreen_test: true,
   offset_touch: 0,
   offset_mouse: 0,
   offset_keyboard: 0,
@@ -100,6 +101,9 @@ const PVT_I18N = {
     saved: "Saved to your history",
     save_failed: "Could not save the result",
     no_valid: "No valid response: the test was not added to the history",
+    frames: "Lost frames: {n} · excluded stimuli: {k} · screen {hz} Hz",
+    not_scored: "not scored",
+    ed_fullscreen_test: "Full-screen test",
     interrupted: "Test interrupted because the page was hidden. Run it again in the foreground.",
     close: "Close",
     repeat: "Repeat test",
@@ -260,6 +264,9 @@ const PVT_I18N = {
     saved: "Salvato nel tuo storico",
     save_failed: "Impossibile salvare il risultato",
     no_valid: "Nessuna risposta valida: il test non è stato aggiunto allo storico",
+    frames: "Frame persi: {n} · stimoli esclusi: {k} · schermo {hz} Hz",
+    not_scored: "non valutato",
+    ed_fullscreen_test: "Test a tutta pagina",
     interrupted: "Test interrotto perché la pagina è stata nascosta. Ripetilo in primo piano.",
     close: "Chiudi",
     repeat: "Ripeti il test",
@@ -420,6 +427,9 @@ const PVT_I18N = {
     saved: "In deinem Verlauf gespeichert",
     save_failed: "Das Ergebnis konnte nicht gespeichert werden",
     no_valid: "Keine gültige Reaktion: Der Test wurde nicht in den Verlauf aufgenommen",
+    frames: "Verlorene Bilder: {n} · ausgeschlossene Reize: {k} · Bildschirm {hz} Hz",
+    not_scored: "nicht gewertet",
+    ed_fullscreen_test: "Test im Vollbild",
     interrupted: "Test abgebrochen, weil die Seite ausgeblendet wurde. Wiederhole ihn im Vordergrund.",
     close: "Schließen",
     repeat: "Test wiederholen",
@@ -1173,19 +1183,27 @@ const PVT_CSS =
   ".startbtn ha-icon{--mdc-icon-size:19px;}" +
   ".topbar{display:flex;align-items:center;gap:10px;margin-bottom:8px;}" +
   ".tbar{flex:1;height:8px;border-radius:4px;background:color-mix(in srgb, var(--primary-text-color) 10%, transparent);overflow:hidden;}" +
-  ".tfill{height:100%;border-radius:4px;width:100%;background:linear-gradient(90deg,var(--amber-color,#ffc107),var(--orange-color,#ff9800));}" +
+  ".tfill{height:100%;border-radius:4px;width:100%;transform-origin:0 50%;background:linear-gradient(90deg,var(--amber-color,#ffc107),var(--orange-color,#ff9800));}" +
   ".tleft{font-size:13px;font-weight:700;color:var(--primary-text-color);font-variant-numeric:tabular-nums;min-width:42px;text-align:right;}" +
   ".abort{width:30px;height:30px;min-width:30px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;" +
   "color:var(--secondary-text-color);background:color-mix(in srgb, var(--primary-text-color) 8%, transparent);}" +
   ".abort ha-icon{--mdc-icon-size:16px;}" +
-  ".arena{position:relative;height:280px;border-radius:16px;cursor:pointer;touch-action:manipulation;outline:none;" +
+  ".arena{position:relative;height:280px;border-radius:16px;cursor:pointer;touch-action:manipulation;outline:none;-webkit-tap-highlight-color:transparent;" +
   "background:#101418;border:1px solid color-mix(in srgb, var(--primary-text-color) 12%, transparent);" +
   "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;}" +
   ".arena:focus-visible{box-shadow:0 0 0 2px var(--primary-color);}" +
-  ".arena.stim{background:#0d1117;box-shadow:inset 0 0 60px rgba(255,80,80,.08);}" +
+  ".arena.stim{background:#0d1117;}" +
   ".bigms{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:64px;font-weight:800;line-height:1;" +
-  "color:#ff5252;text-shadow:0 0 24px rgba(255,82,82,.45);font-variant-numeric:tabular-nums;}" +
+  "color:#ff5252;font-variant-numeric:tabular-nums;contain:strict;width:6ch;height:1em;text-align:center;}" +
   ".waitdot{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.22);animation:pvtpulse 1.6s ease infinite;}" +
+  "#testdlg:not([open]){display:contents;}" +
+  "#testdlg[open]{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;box-sizing:border-box;" +
+  "padding:calc(12px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) calc(12px + var(--safe-area-inset-right,env(safe-area-inset-right,0px))) " +
+  "calc(12px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))) calc(12px + var(--safe-area-inset-left,env(safe-area-inset-left,0px)));" +
+  "background:#101418;color:#fff;overflow:hidden;overscroll-behavior:contain;--primary-text-color:#fff;--secondary-text-color:#b0b0b0;}" +
+  "#testdlg[open]::backdrop{background:#101418;}" +
+  "#testdlg[open] #stage{height:100%;display:flex;flex-direction:column;}" +
+  "#testdlg[open] .arena{flex:1;height:auto;border:0;box-shadow:none;touch-action:none;}" +
   "@keyframes pvtpulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.5);opacity:.15}}" +
   ".fbval{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:52px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}" +
   ".fbval span{font-size:20px;}" +
@@ -1194,6 +1212,7 @@ const PVT_CSS =
   ".trials{position:absolute;bottom:10px;right:14px;font-size:11px;color:rgba(255,255,255,.35);font-variant-numeric:tabular-nums;}" +
   ".hintb{position:absolute;bottom:10px;left:14px;font-size:11px;color:rgba(255,255,255,.35);}" +
   ".doneverd{font-size:15px;font-weight:700;color:var(--primary-text-color);margin:2px 0 2px;}" +
+  ".framenote{font-size:11px;color:var(--secondary-text-color);margin:8px 2px 0;}" +
   ".savednote{font-size:11px;color:var(--secondary-text-color);display:flex;align-items:center;gap:5px;margin:8px 2px 10px;}" +
   ".savednote ha-icon{--mdc-icon-size:13px;color:var(--success-color,#4caf50);}" +
   ".savednote.err ha-icon{color:var(--error-color,#f44336);}" +
@@ -1428,16 +1447,16 @@ class PvtVigilanceCard extends HTMLElement {
       '<div class="lastcap" id="ilast">' + pvtEsc(t("no_test")) + "</div>" +
       '<button class="startbtn" id="startbtn"><ha-icon icon="mdi:play"></ha-icon><span id="startlbl">' + pvtEsc(t("start")) + "</span></button>" +
       histHtml + "</div>" : this._clockIdleHtml()) +
-      '<div id="stage" hidden>' +
+      '<dialog id="testdlg" aria-label="' + pvtEsc(title) + '"><div id="stage" hidden>' +
       '<div class="topbar"><div class="tbar"><div class="tfill" id="tfill"></div></div>' +
       '<div class="tleft" id="tleft">3:00</div>' +
       '<button class="abort" id="abortbtn" title="' + pvtEsc(t("stop")) + '" aria-label="' + pvtEsc(t("stop")) + '"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
       '<div class="arena" id="arena" role="button" tabindex="0" aria-label="' + pvtEsc(t("arena_label")) + '">' +
       '<div id="acontent"></div><div class="trials" id="trials"></div>' +
-      '<div class="hintb" id="hintb">' + pvtEsc(t("hint")) + "</div></div></div>" +
+      '<div class="hintb" id="hintb">' + pvtEsc(t("hint")) + "</div></div></div></dialog>" +
       '<div id="done" hidden>' + (classic ? '<div class="idlerow">' + ring("d") + stats("d") + '</div><div class="doneverd" id="dverd"></div>'
         : '<div class="doneverd" id="dverd"></div>' + stats("d")) +
-      '<div class="savednote" id="dsaved"><ha-icon id="dsavedicon" icon="mdi:check-circle"></ha-icon><span id="dsavedtxt"></span></div>' +
+      '<div class="framenote" id="dframes"></div><div class="savednote" id="dsaved"><ha-icon id="dsavedicon" icon="mdi:check-circle"></ha-icon><span id="dsavedtxt"></span></div>' +
       '<div class="btnrow"><button class="ghostbtn" id="closebtn">' + pvtEsc(t("close")) + "</button>" +
       '<button class="ghostbtn accent" id="againbtn">' + pvtEsc(t("repeat")) + "</button></div></div>" +
       "</ha-card>";
@@ -1447,6 +1466,9 @@ class PvtVigilanceCard extends HTMLElement {
     this._el("abortbtn").addEventListener("click", function (ev) { ev.stopPropagation(); self._abort(null); });
     this._el("closebtn").addEventListener("click", function () { self._show("idle"); self._refreshIdle(true); });
     this._el("againbtn").addEventListener("click", function () { self._startTest(); });
+    const dlg = this._el("testdlg");
+    dlg.addEventListener("cancel", function (ev) { ev.preventDefault(); self._abort(null); });
+    dlg.addEventListener("close", function () { if (self._testRunning()) self._abort(null); });
     const arena = this._el("arena");
     arena.addEventListener("pointerdown", function (ev) {
       if (ev.button !== undefined && ev.button > 0) return; /* primary button / touch only */
@@ -1501,9 +1523,22 @@ class PvtVigilanceCard extends HTMLElement {
 
   _show(which) {
     if (which === "idle" || which === "done") this._phase = which;
-    this._el("idle").hidden = which !== "idle";
+    const full = which === "stage" && this._openFull();
+    if (which !== "stage") this._closeFull();
+    /* behind the dialog the card keeps its size: the dashboard is not laid out again */
+    if (!full) this._el("idle").hidden = which !== "idle";
     this._el("stage").hidden = which !== "stage";
-    this._el("done").hidden = which !== "done";
+    if (!full) this._el("done").hidden = which !== "done";
+  }
+  _openFull() {
+    const d = this._el("testdlg");
+    if (!d || this._c.fullscreen_test === false || typeof d.showModal !== "function") return false;
+    try { if (!d.open) d.showModal(); } catch (e) { return false; }
+    return true;
+  }
+  _closeFull() {
+    const d = this._el("testdlg");
+    if (d && d.open) d.close();
   }
 
   /* values of the last test: history store first, helpers as fallback */
@@ -2016,6 +2051,8 @@ class PvtVigilanceCard extends HTMLElement {
       keyboard: pvtClamp(c.offset_keyboard, 0, 150, 0)
     };
     this._rts = []; this._lapses = 0; this._fs = 0; this._shown = 0; this._fsWait = 0;
+    this._gaps = []; this._framePrev = 0; this._frameMs = 0;
+    this._lost = 0; this._skipped = 0; this._skip = false;
     this._scored = 0; this._warm = false; this._mods = { touch: 0, mouse: 0, keyboard: 0 };
     this._phase = "count";
     this._show("stage");
@@ -2027,6 +2064,7 @@ class PvtVigilanceCard extends HTMLElement {
     const self = this;
     this._visHandler = function () { if (document.hidden && self._testRunning()) self._abort(self._t("interrupted")); };
     document.addEventListener("visibilitychange", this._visHandler);
+    this._frameLoop();
     this._countdown(3);
   }
   _countdown(n) {
@@ -2034,7 +2072,7 @@ class PvtVigilanceCard extends HTMLElement {
     if (arena) arena.className = "arena";
     if (n === 0) {
       this._t0 = performance.now();
-      this._barLoop();
+      this._drawBar();
       this._nextTrial();
       return;
     }
@@ -2043,20 +2081,32 @@ class PvtVigilanceCard extends HTMLElement {
     this._t1 = setTimeout(function () { self._countdown(n - 1); }, 750);
   }
   _remaining() { return this._dur - (performance.now() - this._t0); }
-  _barLoop() {
+  /* one animation-frame loop for the whole test: measures the frame interval,
+     counts the frames lost while a number is on screen, moves the bar only between numbers */
+  _frameLoop() {
     const self = this;
-    const step = function () {
+    let bar = 0;
+    const step = function (ts) {
       if (!self._testRunning()) return;
-      const rem = Math.max(0, self._remaining());
-      const f = self._el("tfill"), tl = self._el("tleft");
-      if (f) f.style.width = (rem / self._dur * 100).toFixed(1) + "%";
-      if (tl) {
-        const s = Math.ceil(rem / 1000);
-        tl.textContent = Math.floor(s / 60) + ":" + pvtPad(s % 60);
+      const gap = self._framePrev ? ts - self._framePrev : 0;
+      self._framePrev = ts;
+      if (self._phase === "count") {
+        if (gap > 0) self._gaps.push(gap);
+      } else {
+        if (!self._frameMs) self._frameMs = pvtFrameMs(self._gaps);
+        if (self._phase === "stim") self._lost += pvtLostFrames(gap, self._frameMs);
+        else if (self._phase !== "arm" && ts - bar >= 250) { bar = ts; self._drawBar(); }
       }
       self._rafBar = requestAnimationFrame(step);
     };
     this._rafBar = requestAnimationFrame(step);
+  }
+  _drawBar() {
+    const rem = Math.max(0, this._remaining());
+    const f = this._el("tfill"), tl = this._el("tleft");
+    if (f) f.style.transform = "scaleX(" + (rem / this._dur).toFixed(4) + ")";
+    const s = Math.ceil(rem / 1000), txt = Math.floor(s / 60) + ":" + pvtPad(s % 60);
+    if (tl && tl.textContent !== txt) tl.textContent = txt;
   }
   _nextTrial() {
     if (this._remaining() < this._isiMin + 600) { this._finish(); return; }
@@ -2075,6 +2125,7 @@ class PvtVigilanceCard extends HTMLElement {
        the rendering delay of the device does not enter the measurement */
     this._phase = "arm";
     this._shown += 1;
+    this._skip = false;
     this._warm = this._shown <= this._warmN;
     if (!this._warm) this._scored += 1;
     const arena = this._el("arena"), a = this._el("acontent");
@@ -2085,9 +2136,16 @@ class PvtVigilanceCard extends HTMLElement {
       ? this._t("warmup_n", { i: this._shown, n: this._warmN })
       : pvtPlural(this._lang, "stimuli", this._scored);
     const self = this;
-    requestAnimationFrame(function () {
+    requestAnimationFrame(function (ts0) {
       requestAnimationFrame(function (ts) {
         if (self._phase !== "arm") return;
+        /* frame lost while the number was being drawn: its start time is uncertain, so the
+           stimulus is not scored. Decided before the answer, never on the reaction time */
+        const lost = pvtLostFrames(ts - ts0, self._frameMs);
+        self._lost += lost;
+        if (lost && !self._warm && self._skipped < PVT_MAX_SKIPPED) {
+          self._skip = true; self._skipped += 1; self._scored -= 1;
+        }
         self._phase = "stim";
         self._stimT = ts; /* timestamp of the frame that shows the stimulus */
         const ms = self._el("bigms");
@@ -2099,9 +2157,9 @@ class PvtVigilanceCard extends HTMLElement {
         self._raf = requestAnimationFrame(loop);
         self._t2 = setTimeout(function () {
           if (self._phase !== "stim") return;
-          if (!self._warm) self._lapses += 1;
-          self._feedback(null, self._t(self._warm ? "warmup" : "no_response"),
-            self._warm ? "rgba(255,255,255,.6)" : "var(--error-color,#f44336)");
+          if (!self._warm && !self._skip) self._lapses += 1;
+          self._feedback(null, self._t(self._warm ? "warmup" : self._skip ? "not_scored" : "no_response"),
+            self._warm || self._skip ? "rgba(255,255,255,.6)" : "var(--error-color,#f44336)");
         }, 3000);
       });
     });
@@ -2131,6 +2189,10 @@ class PvtVigilanceCard extends HTMLElement {
     if (m === "touch" && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* ignore */ } }
     if (this._warm) {
       this._feedback(Math.round(rt), this._t("warmup"), "rgba(255,255,255,.6)");
+      return;
+    }
+    if (this._skip) {
+      this._feedback(Math.round(rt), this._t("not_scored"), "rgba(255,255,255,.6)");
       return;
     }
     if (rt < 100) {
@@ -2191,6 +2253,8 @@ class PvtVigilanceCard extends HTMLElement {
       verd.textContent = (vk ? this._t(vk) + " " + PVT_DOT + " " : "") + pvtPlural(this._lang, "stimuli", this._scored) +
         (top > 0 ? " " + PVT_DOT + " " + this._t("mode_" + mode) : "");
     }
+    const fr = this._el("dframes");
+    if (fr) fr.textContent = this._t("frames", { n: this._lost, k: this._skipped, hz: Math.round(1000 / (this._frameMs || 1000 / 60)) });
     this._save(res, top > 0 ? mode : "");
   }
 
@@ -2400,6 +2464,7 @@ function pvtEditorSchema(lang) {
       num("isi_max", 0.5, 10, 0.5, "s"),
       num("lapse_ms", 150, 1000, 5, "ms"),
       num("warmup", 0, 5, 1, ""),
+      { name: "fullscreen_test", selector: { boolean: {} } },
       num("offset_touch", 0, 150, 5, "ms"),
       num("offset_mouse", 0, 150, 5, "ms"),
       num("offset_keyboard", 0, 150, 5, "ms")
@@ -2429,6 +2494,19 @@ function pvtEditorSchema(lang) {
       ent("stat_count_entity", "sensor")
     ] }
   ];
+}
+
+/* Typical interval between two frames: median of those measured in the countdown. */
+const PVT_MAX_SKIPPED = 5;
+function pvtFrameMs(gaps) {
+  const g = gaps.slice().sort(function (a, b) { return a - b; });
+  return g.length < 10 ? 1000 / 60 : pvtClamp(g[Math.floor(g.length / 2)], 4, 34, 1000 / 60);
+}
+/* Frames lost in an interval. Below 25 ms nothing counts, so a screen that moves
+   from 120 to 60 Hz on its own is not mistaken for a loss. */
+function pvtLostFrames(gap, frameMs) {
+  const f = frameMs || 1000 / 60;
+  return gap > Math.max(1.5 * f, 25) ? Math.max(1, Math.round(gap / f) - 1) : 0;
 }
 
 /* Values of the form: a select works with strings. */

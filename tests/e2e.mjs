@@ -240,14 +240,16 @@ console.log("test 4 OK: editor button creates and links 13 helpers; hidden for n
 
 /* 5. clock layout, full test: no score on screen, same writes as before, nothing but the test while it runs */
 const visible = (ids, p = page) => p.evaluate((l) => l.filter((i) => {
-  const el = window.card.shadowRoot.getElementById(i); return el && el.getBoundingClientRect().height > 0;
+  const root = window.card.shadowRoot, el = root.getElementById(i), dlg = root.getElementById("testdlg");
+  if (dlg.open && !dlg.contains(el)) return false; /* covered by the full-page test */
+  return el && el.getBoundingClientRect().height > 0;
 }), ids);
 await page.evaluate(([states, helpers]) => {
   window.mount(Object.assign({ duration: 30, isi_min: 1, isi_max: 1.5, warmup: 1 }, helpers), window.makeHass("en", states, null));
 }, [ENTITIES, HELPERS]);
 await page.waitForFunction(() => /No test yet/.test(window.card.shadowRoot.getElementById("cverd").textContent));
 await page.evaluate(() => window.card.shadowRoot.getElementById("startbtn").click());
-assert.deepEqual(await visible(["cdial", "hhead", "hchart", "startbtn", "crows", "arena", "hsub"]), ["arena", "hsub"]);
+assert.deepEqual(await visible(["cdial", "hhead", "hchart", "startbtn", "crows", "arena", "hsub"]), ["arena"]);
 assert.equal(await page.evaluate(() => window.participant(250, "touch", 3)), "done");
 await page.waitForFunction(() => window.__log.services.some((s) => s.call === "input_datetime.set_datetime"), null, { timeout: 5000 });
 const r5 = await page.evaluate(() => ({ store: window.__store, services: window.__log.services, text: window.card.shadowRoot.querySelector("ha-card").innerText,
@@ -451,6 +453,49 @@ const cfg8 = await page.evaluate(() => {
 assert.deepEqual(cfg8[0], { type: "custom:pvt-vigilance-card", band_start: 6, default_period: 30, layout: "classic" });
 assert.deepEqual(cfg8[1], { type: "custom:pvt-vigilance-card", band_start: 6 });
 console.log("test 8 OK: editor options");
+
+/* 9. full-page test: covers the dashboard, does not move it, closes cleanly, excludes stimuli drawn late */
+const c10 = await open({ tests: HISTORY, config: { duration: 30, isi_min: 1, isi_max: 1.2, warmup: 1 } });
+const full = () => c10.evaluate(() => ({ open: window.card.shadowRoot.getElementById("testdlg").open, phase: window.card._phase,
+  y: window.scrollY, height: document.documentElement.scrollHeight }));
+const start = () => c10.evaluate(() => window.card.shadowRoot.getElementById("startbtn").click());
+await c10.evaluate(() => { const h = document.getElementById("host");
+  h.style.cssText += ";margin-top:700px;transform:translateX(0);overflow:hidden;filter:brightness(1)"; window.scrollTo(0, 300); });
+const before = await full();
+await start();
+assert.deepEqual(await full(), { ...before, open: true, phase: "count" }, "the dashboard keeps its size and scroll position");
+assert.deepEqual(await c10.evaluate(() => { const r = window.card.shadowRoot.getElementById("testdlg").getBoundingClientRect();
+  return [r.x, r.y, r.width - document.documentElement.clientWidth, r.height - window.innerHeight]; }), [0, 0, 0, 0]);
+await c10.keyboard.press("Escape");
+assert.deepEqual(await full(), before, "Escape interrupts the test");
+await start();
+await c10.evaluate(() => { const c = window.card, h = c.parentNode; c.remove(); h.appendChild(c); });
+assert.deepEqual(await full(), before, "leaving the view interrupts the test");
+await c10.context().close();
+const c11 = await browser.newPage();
+await c11.setContent("<!doctype html><html><body>" + STUBS + "</body></html>");
+await c11.addScriptTag({ path: CARD });
+await c11.evaluate(() => window.mount({ duration: 30, isi_min: 1, isi_max: 1.2, warmup: 1 }, window.makeHass("en", {}, null)));
+await c11.waitForFunction(() => window.card._store);
+const r9 = await c11.evaluate(async () => {
+  const card = window.card, show = card._showStim; let n = 0;
+  card._showStim = function () { n += 1; show.call(this);
+    if (n === 4 || n === 7) requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 80); }); };
+  card.shadowRoot.getElementById("startbtn").click();
+  await window.participant(250, "touch", 0);
+  return { skipped: card._skipped, lost: card._lost, scored: card._scored, rts: card._rts.length, lapses: card._lapses, fs: card._fs, n,
+    note: card.shadowRoot.getElementById("dframes").textContent };
+});
+assert.ok(r9.skipped >= 2 && r9.lost >= 6, JSON.stringify(r9));
+assert.equal(r9.rts, r9.scored);
+assert.equal(r9.scored, r9.n - 1 - r9.skipped);
+assert.deepEqual([r9.lapses, r9.fs], [0, 0]);
+assert.match(r9.note, /^Lost frames: \d+ · excluded stimuli: \d+ · screen \d+ Hz$/);
+await c11.evaluate(() => { window.mount({ fullscreen_test: false }, window.makeHass("en", {}, null)); window.card.shadowRoot.getElementById("startbtn").click(); });
+assert.deepEqual(await c11.evaluate(() => ["testdlg", "arena", "idle"].map((i) => { const el = window.card.shadowRoot.getElementById(i);
+  return i === "testdlg" ? el.open : el.getBoundingClientRect().height > 0; })), [false, true, false]);
+await c11.close();
+console.log("test 9 OK: full-page test, " + r9.note);
 
 await browser.close();
 console.log(process.exitCode ? "E2E FAILED" : "ALL E2E TESTS PASSED");

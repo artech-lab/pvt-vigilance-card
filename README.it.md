@@ -124,6 +124,7 @@ Ogni opzione è disponibile nell'editor visuale e nessuna è obbligatoria.
 | `isi_min` / `isi_max` | `1` / `4` | Attesa casuale tra gli stimoli, in secondi |
 | `lapse_ms` | `355` | Tempo di reazione considerato lapse |
 | `warmup` | `2` | Primi stimoli esclusi dai risultati (0-5) |
+| `fullscreen_test` | `true` | Esegue il test a tutta pagina; con `false` resta dentro la card |
 | `offset_touch` | `0` | Millisecondi sottratti alle risposte touch |
 | `offset_mouse` | `0` | Millisecondi sottratti alle risposte con il mouse |
 | `offset_keyboard` | `0` | Millisecondi sottratti alle risposte con Spazio / Invio |
@@ -171,6 +172,10 @@ può farlo:
 - **Risposte**: si usa il timestamp hardware dell'evento di input, quindi una pagina impegnata non rallenta
   il tuo tempo.
 - **Riscaldamento**: i primi stimoli assorbono le reazioni iniziali più lente.
+- **Frame persi**: la schermata del risultato mostra i frame persi alla comparsa di un numero o mentre è visibile,
+  gli stimoli esclusi e la frequenza dello schermo. Se si perde un frame proprio alla comparsa del numero, quello
+  stimolo non viene valutato (al massimo 5 per test); i frame persi dopo vengono solo contati. Il conteggio vede i
+  ritardi della pagina, non quelli interni allo schermo o al sensore touch. Questi valori non vengono salvati.
 - **Compensazione dell'input**: un touchscreen aggiunge di solito 50-80 ms rispetto a un mouse, un ritardo
   che il software non può misurare. Per confrontare dispositivi diversi, fai 3-4 test su ciascuno in
   condizioni simili e imposta la differenza dei tempi medi come `offset_touch` (o `offset_mouse`). La

@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-26
+
+### Added
+
+- The test opens on the full page, above the dashboard, and closes by itself at the end. If the browser does not
+  support it, the test runs inside the card as before.
+- Option `fullscreen_test` (default `true`), also in the visual editor. Set it to `false` to keep the test inside
+  the card.
+- The result screen shows the lost frames, the excluded stimuli and the refresh rate of the screen. These values are
+  not saved.
+
+### Changed
+
+- Less drawing during the test: no glow around the number and no tap highlight; the progress bar and the time are
+  updated 4 times a second and stay still while the number is visible.
+- A stimulus that appears late because of a lost frame is not scored, up to 5 per test. This is decided before the
+  response, never from the reaction time.
+
 ## [2.0.1] - 2026-12-26
 
 ### Removed
@@ -66,7 +84,8 @@ First public release.
 - Warning in the browser console when two copies of the card are loaded.
 - Unit tests, browser end-to-end tests, HACS validation and release workflows.
 
-[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.1.0
 [2.0.1]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.0.1
 [2.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.0.0
 [1.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v1.0.0

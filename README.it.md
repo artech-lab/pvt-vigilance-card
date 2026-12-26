@@ -1,6 +1,6 @@
 # PVT-B Vigilance Card
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
 [![GitHub release](https://img.shields.io/github/v/release/artech-lab/pvt-vigilance-card)](https://github.com/artech-lab/pvt-vigilance-card/releases)
 [![Validate](https://github.com/artech-lab/pvt-vigilance-card/actions/workflows/validate.yml/badge.svg)](https://github.com/artech-lab/pvt-vigilance-card/actions/workflows/validate.yml)
 [![Licenza: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -11,7 +11,7 @@ Una card per le dashboard di Home Assistant che esegue il **test di vigilanza ps
 3 minuti (PVT-B)** e conserva uno storico permanente dei tuoi tempi di reazione. Aggiungi la card e
 inizia: niente helper, niente YAML, nessun riavvio.
 
-<img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/preview.png" alt="La card con dati dimostrativi: risultati e storico, test in corso, risultato" width="760">
+<img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/preview.png" alt="La card con dati dimostrativi: orologio di 24 ore e storico, test in corso, risultato" width="760">
 
 <sub>Immagini realizzate con dati dimostrativi.</sub>
 
@@ -21,14 +21,15 @@ inizia: niente helper, niente YAML, nessun riavvio.
   falso avvio sotto i 100 ms ([Basner et al., 2011](https://pubmed.ncbi.nlm.nih.gov/22025811/)).
 - **Feedback chiaro**: un contatore dei millisecondi come stimolo, il tuo tempo dopo ogni tocco, una barra
   di avanzamento e una breve vibrazione sul telefono.
-- **Risultati**: punteggio 0-100, tempo di reazione medio, migliore e peggiore, lapse e falsi avvii, più un
-  breve giudizio.
-- **Storico permanente** salvato da Home Assistant stesso: i tempi degli ultimi 7 giorni e un profilo per
-  fasce orarie costruito su tutti i test, disegnati come i grafici statistici nativi.
+- **Orologio di 24 ore** costruito su tutti i tuoi test: vedi subito in quali ore sei più pronto e più lento.
+- **Risultati**: tempo di reazione medio, migliore e peggiore, lapse e falsi avvii, un breve giudizio e il
+  confronto con la tua media. Un punteggio 0-100 è disponibile per le automazioni e nel layout `classic`.
+- **Storico permanente** salvato da Home Assistant stesso: ultimi 7 giorni, 30 giorni e 12 mesi, disegnati come
+  i grafici statistici nativi.
 - **Misure ripetibili** tra dispositivi: comparsa dello stimolo sincronizzata col frame, timestamp hardware
   degli eventi, stimoli di riscaldamento e compensazione facoltativa della latenza di touch, mouse e tastiera.
 - **Funziona subito**, con un editor visuale per ogni opzione.
-- **Inglese e italiano**, secondo la lingua del tuo profilo Home Assistant.
+- **Inglese, italiano e tedesco**, secondo la lingua del tuo profilo Home Assistant.
 - **Helper con un clic** (facoltativi): dall'editor della card un amministratore può creare e collegare
   helper `input_number` / `input_datetime` / `counter` e sensori statistici, per automazioni, card degli
   obiettivi, i grafici di Home Assistant e un backup permanente dei risultati nelle statistiche a lungo termine.
@@ -40,9 +41,9 @@ inizia: niente helper, niente YAML, nessun riavvio.
 
 [![Apri questo repository in HACS nella tua istanza di Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=artech-lab&repository=pvt-vigilance-card&category=plugin)
 
-1. Premi il pulsante qui sopra, oppure in HACS apri il menu (⋮) > **Repository personalizzati** e aggiungi
-   `https://github.com/artech-lab/pvt-vigilance-card` con tipo **Dashboard**.
-2. Scarica **PVT-B Vigilance Card**.
+1. Premi il pulsante qui sopra, oppure apri HACS e cerca **PVT-B Vigilance Card** (non serve aggiungere un
+   repository personalizzato: la card è nello store predefinito di HACS).
+2. Scaricala.
 3. Ricarica il browser (o riavvia l'app companion).
 
 Da Home Assistant 2026.11 HACS è integrato come **Marketplace**: i passaggi sono gli stessi.
@@ -72,9 +73,30 @@ Per avere risultati confrontabili nel tempo:
 - usa ogni volta lo stesso dispositivo e lo stesso input (dito, mouse o tastiera);
 - stai comodo, in un posto tranquillo, e tieni l'app in primo piano fino alla fine
   (un test interrotto perché la pagina è stata nascosta viene scartato);
-- fai il test in orari simili, oppure usa il grafico per fasce orarie per vedere come cambia la tua vigilanza.
+- fai il test in orari simili, oppure in orari diversi per riempire l'orologio e vedere come cambia la tua vigilanza.
 
 <img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/result-light-it.png" alt="Schermata del risultato, tema chiaro, italiano" width="380">
+
+## Come leggere l'orologio
+
+Mezzogiorno è in alto e mezzanotte in basso, in senso orario; le ore notturne (21-7) sono in ombra. Il quadrante
+ha 12 fasce fisse di due ore (1-3, 3-5, ... 23-1), in ora locale. Ognuna mostra la media di tutti i test fatti in
+quelle ore, pesata sul numero di test.
+
+- **Lunghezza**: più il segmento è lungo, più sei stato veloce. È proporzionale alla velocità di risposta
+  (`1000 / ms`, cioè 1/RT) e non ai millisecondi, perché la velocità è una delle misure consigliate per questo
+  test ([Basner e Dinges, 2011](https://pubmed.ncbi.nlm.nih.gov/21532951/)).
+- **Colore**: pieno fino alla tua media personale, più tenue oltre la media, di avviso dalla soglia lapse
+  (`lapse_ms`) in su. La legenda riporta i limiti esatti.
+- **Arco tratteggiato**: nessun test in quella fascia. La card non stima mai un valore non misurato.
+- **Lancetta**: l'ora dell'ultimo test.
+- **Centro**: la fascia in cui sei più pronto. Servono almeno 3 test in almeno due fasce diverse.
+
+Tocca una fascia per leggerne la media e il numero di test; toccala di nuovo, o tocca il centro, per tornare
+indietro. Da tastiera, porta il focus sull'orologio e usa le frecce.
+
+Le fasce descrivono i test che hai fatto: sonno, caffeina, dispositivo e numero di test le influenzano.
+**Non sono una diagnosi del tuo ritmo circadiano**.
 
 ## Come viene calcolato il risultato
 
@@ -86,7 +108,8 @@ Per avere risultati confrontabili nel tempo:
 | Punteggio | `100 × (1 − (lapse + falsi avvii) / (stimoli conteggiati + falsi avvii durante l'attesa))` |
 
 Il giudizio è *Riflessi brillanti* (punteggio ≥ 90 e media ≤ 320 ms), *Vigilanza buona* (≥ 85),
-*Attenzione in calo* (≥ 70) oppure *Molto affaticato: considera una pausa*.
+*Attenzione in calo* (≥ 70) oppure *Molto affaticato: considera una pausa*. Il layout `clock` mostra il giudizio ma
+non il punteggio, che viene comunque salvato e scritto in `score_entity`.
 
 ## Configurazione
 
@@ -94,6 +117,7 @@ Ogni opzione è disponibile nell'editor visuale e nessuna è obbligatoria.
 
 | Opzione | Predefinito | Descrizione |
 | --- | --- | --- |
+| `layout` | `clock` | `clock` (orologio di 24 ore) o `classic` (la card 1.x, con anello del punteggio e grafico per fasce orarie) |
 | `title` | tradotto | Titolo della card |
 | `icon` | `mdi:lightning-bolt` | Icona dell'intestazione |
 | `duration` | `180` | Durata del test in secondi (30-600) |
@@ -104,8 +128,10 @@ Ogni opzione è disponibile nell'editor visuale e nessuna è obbligatoria.
 | `offset_mouse` | `0` | Millisecondi sottratti alle risposte con il mouse |
 | `offset_keyboard` | `0` | Millisecondi sottratti alle risposte con Spazio / Invio |
 | `show_history` | `true` | Mostra la sezione storico |
-| `band_start` / `band_end` | `7` / `21` | Ore coperte dal grafico per fasce orarie |
-| `band_size` | `2` | Ore per barra nel grafico per fasce orarie |
+| `history_open` | `true` | Storico aperto all'apertura della card (solo `clock`) |
+| `default_period` | `7` | Periodo mostrato all'apertura: `7`, `30` o `365` (solo `clock`) |
+| `band_start` / `band_end` | `7` / `21` | Ore coperte dal grafico per fasce orarie (solo `classic`: l'orologio copre sempre 24 ore) |
+| `band_size` | `2` | Ore per barra nel grafico per fasce orarie (solo `classic`) |
 | `score_entity` | – | `input_number` che riceve il punteggio |
 | `mean_entity` / `best_entity` / `worst_entity` | – | Helper `input_number` per i tempi di reazione (ms) |
 | `lapses_entity` / `false_entity` | – | Helper `input_number` per lapse e falsi avvii |
@@ -114,6 +140,9 @@ Ogni opzione è disponibile nell'editor visuale e nessuna è obbligatoria.
 | `stat_mean_entity` / `stat_best_entity` / `stat_worst_entity` / `stat_count_entity` | – | Sensori statistici usati per [ricostruire lo storico](#ricostruire-lo-storico-dagli-helper) |
 
 Un esempio completo è in [`examples/full.yaml`](examples/full.yaml).
+
+**Aggiornamento dalla 1.x**: configurazione e storico continuano a funzionare e la card si apre con il nuovo
+orologio. Per mantenere l'aspetto precedente aggiungi `layout: classic`.
 
 ## Storico e salvataggio dei dati
 
@@ -126,9 +155,11 @@ l'interfaccia usa per le tue impostazioni personali:
 - ogni utente di Home Assistant ha il proprio storico, utile se il test lo fanno più persone;
 - la pulizia del recorder non li tocca; la card conserva gli ultimi 5.000 test.
 
-Il grafico degli ultimi 7 giorni mostra, per ogni giorno, una capsula dal tempo migliore al peggiore e un
-punto per la media. Il grafico per fasce orarie usa tutti i test salvati, quindi diventa più affidabile
-col tempo.
+A 7 e 30 giorni lo storico mostra, per ogni giorno, una capsula dal tempo migliore al peggiore e un punto per la
+media; la linea si interrompe nei giorni senza test. L'anno mostra gli ultimi 12 mesi di calendario: qui la capsula
+va dalla media dei tempi migliori alla media dei tempi peggiori di ogni giorno, così una sola risposta lentissima
+non deforma il mese. Tocca o trascina per leggere un giorno o un mese. L'orologio usa tutti i test salvati, quindi
+diventa più affidabile col tempo.
 
 ## Precisione e ripetibilità
 
@@ -193,10 +224,11 @@ console del browser mostra un avviso che inizia con `PVT-VIGILANCE-CARD`.
 
 ## Lingue
 
-La card segue la lingua del tuo profilo utente Home Assistant: inglese e italiano sono inclusi, le altre
+La card segue la lingua del tuo profilo utente Home Assistant: inglese, italiano e tedesco sono inclusi, le altre
 lingue usano l'inglese. Per aggiungerne una, copia il blocco `en` di `PVT_I18N` in
-[`dist/pvt-vigilance-card.js`](dist/pvt-vigilance-card.js), traduci le stringhe e apri una pull request:
-i test verificano che ogni chiave e ogni segnaposto siano presenti.
+[`dist/pvt-vigilance-card.js`](dist/pvt-vigilance-card.js), traduci le stringhe (scrivi lettere accentate
+e simboli così come sono, senza escape: il file è UTF-8) e apri una pull request: i test verificano che ogni chiave
+e ogni segnaposto siano presenti.
 
 ## Risoluzione dei problemi
 
@@ -224,13 +256,17 @@ npm run test:e2e     # test nel browser con un Home Assistant simulato
 ## Avvertenza
 
 Questa card è uno strumento di autovalutazione per uso personale. **Non è un dispositivo medico** e non deve
-essere usata per fare diagnosi o per decidere se sei in condizione di guidare o di lavorare.
+essere usata per fare diagnosi o per decidere se sei in condizione di guidare o di lavorare. Le fasce orarie
+descrivono i tuoi test: non sono una diagnosi del ritmo circadiano.
 
 ## Riferimenti
 
 Basner M, Mollicone D, Dinges DF. *Validity and sensitivity of a brief psychomotor vigilance test (PVT-B)
 to total and partial sleep deprivation.* Acta Astronautica, 2011.
 [PubMed 22025811](https://pubmed.ncbi.nlm.nih.gov/22025811/)
+
+Basner M, Dinges DF. *Maximizing sensitivity of the psychomotor vigilance test (PVT) to sleep loss.*
+Sleep, 2011;34(5):581-591. [PubMed 21532951](https://pubmed.ncbi.nlm.nih.gov/21532951/)
 
 ## Licenza
 

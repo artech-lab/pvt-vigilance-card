@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+### Added
+
+- New `clock` layout: a 24-hour clock with 12 two-hour bands built from all your tests. A longer segment
+  means faster responses (length proportional to 1/RT); colors compare each band with your average and with
+  the lapse threshold. It also shows your most alert and slowest band and the last test.
+- History of the last 7 days, 30 days and 12 months, in a section that can be collapsed.
+- Pick a band on the clock, or a day or month in the history, by touch, mouse or keyboard.
+- Comparison of today's test with the average of the previous ones.
+- Options `layout`, `default_period` and `history_open`, also in the visual editor.
+- German localization of the card and of the visual editor.
+
+### Changed
+
+- The `clock` layout is the default. Set `layout: classic` to keep the 1.x card, with the score ring and the
+  time-of-day chart.
+- `band_start`, `band_end` and `band_size` only apply to the `classic` layout: the clock always covers
+  24 hours. Existing configurations stay valid.
+- The `clock` layout does not show the 0-100 score, which is still computed, saved and written to
+  `score_entity` as before.
+- The card is in the HACS default store: the READMEs no longer ask to add a custom repository.
+- The card source is now UTF-8: translations no longer need `\uXXXX` escapes. CI checks the encoding and rejects
+  invisible or bidirectional control characters. The unit tests also check that no personal data is tracked.
+
+The test protocol, the timing and the stored history are unchanged: tests saved with 1.x appear at once.
+
 ## [1.0.0] - 2026-11-08
 
 First public release.
@@ -32,5 +59,6 @@ First public release.
 - Warning in the browser console when two copies of the card are loaded.
 - Unit tests, browser end-to-end tests, HACS validation and release workflows.
 
-[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.0.0
 [1.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v1.0.0

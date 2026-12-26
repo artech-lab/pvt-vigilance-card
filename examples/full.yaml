@@ -4,6 +4,7 @@
 type: custom:pvt-vigilance-card
 title: Vigilance · PVT-B          # default: localized title
 icon: mdi:lightning-bolt
+layout: clock                     # clock (24-hour clock) or classic (the 1.x card)
 
 # Test (PVT-B standard values)
 duration: 180                     # seconds, 30-600
@@ -17,9 +18,11 @@ offset_keyboard: 0                # ms subtracted from Space / Enter responses
 
 # History
 show_history: true
-band_start: 7                     # time-of-day chart: first hour
-band_end: 21                      # time-of-day chart: last hour
-band_size: 2                      # hours per bar
+history_open: true                # clock layout: history open when the card opens
+default_period: 7                 # clock layout: 7, 30 (days) or 365 (12 months)
+band_start: 7                     # classic layout only: first hour of the time-of-day chart
+band_end: 21                      # classic layout only: last hour
+band_size: 2                      # classic layout only: hours per bar
 
 # Optional: also write every result to these helpers (automations, goal cards)
 score_entity: input_number.pvt_b_score

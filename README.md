@@ -1,6 +1,6 @@
 # PVT-B Vigilance Card
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
 [![GitHub release](https://img.shields.io/github/v/release/artech-lab/pvt-vigilance-card)](https://github.com/artech-lab/pvt-vigilance-card/releases)
 [![Validate](https://github.com/artech-lab/pvt-vigilance-card/actions/workflows/validate.yml/badge.svg)](https://github.com/artech-lab/pvt-vigilance-card/actions/workflows/validate.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -11,7 +11,7 @@ A Home Assistant dashboard card that runs the **3-minute brief Psychomotor Vigil
 and keeps a persistent history of your reaction times. Add the card and start testing:
 no helpers, no YAML, no restarts.
 
-<img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/preview.png" alt="The card with demo data: results and history, test in progress, result screen" width="760">
+<img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/preview.png" alt="The card with demo data: 24-hour clock and history, test in progress, result screen" width="760">
 
 <sub>Screenshots made with demo data.</sub>
 
@@ -21,13 +21,15 @@ no helpers, no YAML, no restarts.
   false start below 100 ms ([Basner et al., 2011](https://pubmed.ncbi.nlm.nih.gov/22025811/)).
 - **Clear feedback**: a running millisecond counter as stimulus, your time after every tap, a progress bar
   and a short vibration on phones.
-- **Results**: score 0-100, mean, best and worst reaction time, lapses and false starts, plus a short verdict.
-- **Persistent history** saved by Home Assistant itself: reaction times of the last 7 days and a time-of-day
-  profile built from all your tests, drawn like the native statistics graphs.
+- **24-hour clock** built from all your tests: see at a glance at which hours you are most alert and slowest.
+- **Results**: mean, best and worst reaction time, lapses and false starts, a short verdict and the comparison
+  with your average. A 0-100 score is available to automations and in the `classic` layout.
+- **Persistent history** saved by Home Assistant itself: last 7 days, 30 days and 12 months, drawn like the
+  native statistics graphs.
 - **Repeatable measurements** across devices: frame-accurate stimulus onset, hardware event timestamps,
   warm-up trials and optional latency compensation for touch, mouse and keyboard.
 - **Works out of the box**, with a visual editor for every option.
-- **English and Italian**, following the language of your Home Assistant profile.
+- **English, Italian and German**, following the language of your Home Assistant profile.
 - **One-click helpers** (optional): from the card editor, administrators can create and link
   `input_number` / `input_datetime` / `counter` helpers and statistics sensors, for automations, goal cards,
   Home Assistant's own graphs and a permanent backup of the results in the long-term statistics.
@@ -39,9 +41,9 @@ no helpers, no YAML, no restarts.
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=artech-lab&repository=pvt-vigilance-card&category=plugin)
 
-1. Click the button above, or in HACS open the menu (⋮) > **Custom repositories** and add
-   `https://github.com/artech-lab/pvt-vigilance-card` with type **Dashboard**.
-2. Download **PVT-B Vigilance Card**.
+1. Click the button above, or open HACS and search for **PVT-B Vigilance Card** (no custom repository needed:
+   the card is in the HACS default store).
+2. Download it.
 3. Reload the browser (or restart the companion app).
 
 From Home Assistant 2026.11, HACS is built in as the **Marketplace**: the steps are the same.
@@ -71,9 +73,30 @@ For results you can compare over time:
 - use the same device and the same input (finger, mouse or keyboard) every time;
 - sit comfortably, in a quiet place, and keep the app in the foreground until the end
   (a test interrupted by a hidden page is discarded);
-- test at similar times of day, or use the time-of-day chart to see how your vigilance changes.
+- test at similar times of day, or at different times to fill the clock and see how your vigilance changes.
 
 <img src="https://raw.githubusercontent.com/artech-lab/pvt-vigilance-card/main/images/result-light-it.png" alt="Result screen, light theme, Italian" width="380">
+
+## How to read the clock
+
+Noon is at the top and midnight at the bottom, clockwise; the night hours (21-7) are shaded. The dial has 12
+fixed bands of two hours (1-3, 3-5, ... 23-1), in local time. Each one shows the mean of all the tests you took
+in those hours, weighted by number of tests.
+
+- **Length**: the longer the segment, the faster you were. It is proportional to the response speed
+  (`1000 / ms`, that is 1/RT) and not to the milliseconds, because speed is one of the measures recommended
+  for this test ([Basner & Dinges, 2011](https://pubmed.ncbi.nlm.nih.gov/21532951/)).
+- **Color**: full color up to your own average, lighter color above it, warning color from the lapse threshold
+  (`lapse_ms`) up. The legend shows the exact limits.
+- **Dashed arc**: no tests in that band. The card never estimates a value that was not measured.
+- **Hand**: time of your last test.
+- **Center**: your most alert band. It needs at least 3 tests in at least two different bands.
+
+Tap a band to read its mean and number of tests; tap it again, or tap the center, to go back. With the keyboard,
+focus the clock and use the arrow keys.
+
+The bands describe the tests you took: sleep, caffeine, device and number of tests all affect them. They are
+**not a diagnosis of your circadian rhythm**.
 
 ## How the test is scored
 
@@ -85,7 +108,8 @@ For results you can compare over time:
 | Score | `100 × (1 − (lapses + false starts) / (scored stimuli + false starts while waiting))` |
 
 The verdict is *Brilliant reflexes* (score ≥ 90 and mean ≤ 320 ms), *Good vigilance* (≥ 85),
-*Attention dropping* (≥ 70) or *Very tired: consider a break*.
+*Attention dropping* (≥ 70) or *Very tired: consider a break*. The `clock` layout shows the verdict but not the
+score, which is still saved and written to `score_entity`.
 
 ## Configuration
 
@@ -93,6 +117,7 @@ Every option is available in the visual editor. All of them are optional.
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `layout` | `clock` | `clock` (24-hour clock) or `classic` (the 1.x card, with score ring and time-of-day chart) |
 | `title` | localized | Card title |
 | `icon` | `mdi:lightning-bolt` | Header icon |
 | `duration` | `180` | Test length in seconds (30-600) |
@@ -103,8 +128,10 @@ Every option is available in the visual editor. All of them are optional.
 | `offset_mouse` | `0` | Milliseconds subtracted from mouse responses |
 | `offset_keyboard` | `0` | Milliseconds subtracted from Space / Enter responses |
 | `show_history` | `true` | Show the history section |
-| `band_start` / `band_end` | `7` / `21` | Hours covered by the time-of-day chart |
-| `band_size` | `2` | Hours per bar in the time-of-day chart |
+| `history_open` | `true` | History open when the card opens (`clock` only) |
+| `default_period` | `7` | Period shown when the card opens: `7`, `30` or `365` (`clock` only) |
+| `band_start` / `band_end` | `7` / `21` | Hours covered by the time-of-day chart (`classic` only: the clock always covers 24 hours) |
+| `band_size` | `2` | Hours per bar in the time-of-day chart (`classic` only) |
 | `score_entity` | – | `input_number` that receives the score |
 | `mean_entity` / `best_entity` / `worst_entity` | – | `input_number` helpers for the reaction times (ms) |
 | `lapses_entity` / `false_entity` | – | `input_number` helpers for lapses and false starts |
@@ -113,6 +140,9 @@ Every option is available in the visual editor. All of them are optional.
 | `stat_mean_entity` / `stat_best_entity` / `stat_worst_entity` / `stat_count_entity` | – | Statistics sensors used to [rebuild the history](#rebuilding-the-history-from-helpers) |
 
 A complete example is in [`examples/full.yaml`](examples/full.yaml).
+
+**Updating from 1.x**: your configuration and your history keep working, and the card opens with the new clock.
+To keep the previous look, add `layout: classic`.
 
 ## History and data storage
 
@@ -125,8 +155,11 @@ uses for your personal settings:
 - every Home Assistant user has a separate history, which is what you want when several people test;
 - the recorder purge does not affect it; the card keeps the latest 5,000 tests.
 
-The last 7 days chart shows, for each day, a capsule from the best to the worst reaction time and a dot
-for the mean. The time-of-day chart uses every test you have ever saved, so it gets more reliable over time.
+For 7 and 30 days the history shows, for each day, a capsule from the best to the worst reaction time and a dot
+for the mean; the line stops on days without tests. The year shows the last 12 calendar months: there the capsule
+goes from the average of the daily best times to the average of the daily worst times, so a single very slow
+response does not distort the month. Tap or drag to read a day or a month. The clock uses every saved test, so it
+gets more reliable over time.
 
 ## Accuracy and repeatability
 
@@ -186,10 +219,11 @@ console shows a warning starting with `PVT-VIGILANCE-CARD`.
 
 ## Languages
 
-The card follows the language of your Home Assistant user profile: English and Italian are included, any
+The card follows the language of your Home Assistant user profile: English, Italian and German are included, any
 other language falls back to English. To add one, copy the `en` block of `PVT_I18N` in
-[`dist/pvt-vigilance-card.js`](dist/pvt-vigilance-card.js), translate the strings and open a pull request:
-the unit tests check that every key and placeholder is present.
+[`dist/pvt-vigilance-card.js`](dist/pvt-vigilance-card.js), translate the strings (write accented letters
+and symbols as they are, no escapes needed: the file is UTF-8) and open a pull request: the unit tests check that
+every key and placeholder is present.
 
 ## Troubleshooting
 
@@ -217,13 +251,17 @@ npm run test:e2e     # browser tests with a simulated Home Assistant
 ## Disclaimer
 
 This card is a self-assessment tool for personal use. It is **not a medical device** and must not be used
-to diagnose conditions or to decide whether you are fit to drive or to work.
+to diagnose conditions or to decide whether you are fit to drive or to work. The time-of-day bands describe your
+tests: they are not a diagnosis of your circadian rhythm.
 
 ## References
 
 Basner M, Mollicone D, Dinges DF. *Validity and sensitivity of a brief psychomotor vigilance test (PVT-B)
 to total and partial sleep deprivation.* Acta Astronautica, 2011.
 [PubMed 22025811](https://pubmed.ncbi.nlm.nih.gov/22025811/)
+
+Basner M, Dinges DF. *Maximizing sensitivity of the psychomotor vigilance test (PVT) to sleep loss.*
+Sleep, 2011;34(5):581-591. [PubMed 21532951](https://pubmed.ncbi.nlm.nih.gov/21532951/)
 
 ## License
 

@@ -4,7 +4,7 @@
  *
  * A 3-minute brief Psychomotor Vigilance Test (PVT-B, Basner et al. 2011) that
  * runs inside a Lovelace dashboard: reaction times, lapses, false starts, a
- * 0-100 score and a persistent history (last 7 days and time-of-day profile).
+ * 24-hour clock of your vigilance and a persistent history (days and months).
  *
  * Works out of the box: the history is stored by Home Assistant through the
  * frontend user-data API, so no helpers, YAML or restarts are required.
@@ -22,19 +22,23 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The source is plain ASCII: non-ASCII characters are written as \u escapes.
+ * The source is UTF-8 (no BOM, LF). Invisible characters are written as \u escapes.
  */
 
-const PVT_VERSION = "1.0.0";
+const PVT_VERSION = "2.0.0";
 const PVT_TAG = "pvt-vigilance-card";
 const PVT_EDITOR_TAG = PVT_TAG + "-editor";
 const PVT_REPO_URL = "https://github.com/artech-lab/pvt-vigilance-card";
 const PVT_STORE_KEY = "pvt_vigilance_card";
 const PVT_STORE_MAX = 5000;
 const PVT_HOUR = 3600000;
-const PVT_DOT = "\u00b7";
+const PVT_PERIODS = [7, 30, 365]; /* history of the clock layout; 365 = 12 calendar months */
+const PVT_CLOCK_MIN_TESTS = 3; /* tests needed to call a band the quickest or the slowest */
+const PVT_AXIS_MAX = 700; /* ms */
+const PVT_DOT = "·";
 
 const PVT_DEFAULTS = {
+  layout: "clock",
   icon: "mdi:lightning-bolt",
   duration: 180,
   isi_min: 1,
@@ -45,6 +49,8 @@ const PVT_DEFAULTS = {
   offset_mouse: 0,
   offset_keyboard: 0,
   show_history: true,
+  history_open: true,
+  default_period: 7,
   band_start: 7,
   band_end: 21,
   band_size: 2
@@ -56,8 +62,8 @@ const PVT_DEFAULTS = {
 
 const PVT_I18N = {
   en: {
-    title: "Vigilance \u00b7 PVT-B",
-    subtitle: "reaction test \u00b7 {min} min",
+    title: "Vigilance · PVT-B",
+    subtitle: "reaction test · {min} min",
     done_today: "Done today",
     todo_today: "To do today",
     points: "points",
@@ -90,7 +96,7 @@ const PVT_I18N = {
     v_good: "Good vigilance",
     v_drop: "Attention dropping",
     v_tired: "Very tired: consider a break",
-    saving: "Saving\u2026",
+    saving: "Saving…",
     saved: "Saved to your history",
     save_failed: "Could not save the result",
     no_valid: "No valid response: the test was not added to the history",
@@ -98,11 +104,11 @@ const PVT_I18N = {
     close: "Close",
     repeat: "Repeat test",
     history: "History",
-    h_days: "Reaction times \u00b7 last 7 days",
-    h_bands: "Reaction times \u00b7 time of day {start}-{end} \u00b7 all tests",
-    legend_range: "best \u00b7 worst",
+    h_days: "Reaction times · last 7 days",
+    h_bands: "Reaction times · time of day {start}-{end} · all tests",
+    legend_range: "best · worst",
     legend_mean: "mean",
-    h_summary: "mean {ms} ms \u00b7 {tests}",
+    h_summary: "mean {ms} ms · {tests}",
     tests_one: "{n} test",
     tests_other: "{n} tests",
     h_note: "{tests} since {date}",
@@ -111,7 +117,7 @@ const PVT_I18N = {
     h_empty_days: "No tests in the last 7 days.",
     h_empty_bands: "No tests between {start}:00 and {end}:00.",
     h_empty: "No tests yet: your history starts with the first test.",
-    h_loading: "loading history\u2026",
+    h_loading: "loading history…",
     h_unavailable: "History unavailable",
     today: "today",
     mode_touch: "touch",
@@ -167,11 +173,57 @@ const PVT_I18N = {
     ed_hp_done: "Done: {created} created, {reused} already present. Save the card to keep the links.",
     ed_hp_fail: "Could not create every helper: {error}",
     ed_hp_admin: "Only an administrator can create helpers.",
-    ed_hp_linked: "{n} of {total} helpers linked"
+    ed_hp_linked: "{n} of {total} helpers linked",
+    done_test: "Test done today",
+    not_done: "You have not done the test yet",
+    cmp_faster: "{n} ms faster than your average",
+    cmp_slower: "{n} ms slower than your average",
+    cmp_same: "In line with your average",
+    usual_best: "You are usually most alert {band}",
+    between: "between {from}:00 and {to}:00",
+    between_from1: "between {from}:00 and {to}:00",
+    between_to1: "between {from}:00 and {to}:00",
+    range: "from {from}:00 to {to}:00",
+    range_from1: "from {from}:00 to {to}:00",
+    range_to1: "from {from}:00 to {to}:00",
+    row_best: "Most alert {band}",
+    row_slow: "Slowest {band}",
+    clock_best: "Your peak",
+    clock_try: "Try different times of day",
+    clock_label: "Reaction times by time of day",
+    chart_label: "History chart",
+    a_value: "{label}, {ms} milliseconds, {tests}",
+    no_tests: "no tests",
+    lg_upto: "up to {n} ms",
+    lg_from_to: "{from} to {to}",
+    lg_one: "{n} ms",
+    lg_lapse: "{n} and over, lapse",
+    lg_range: "best to worst",
+    lg_range_year: "average best and worst",
+    lg_mean: "mean time",
+    period_group: "History period",
+    p_7: "7 days",
+    p_30: "30 days",
+    p_365: "Year",
+    pt_7: "Last 7 days",
+    pt_30: "Last 30 days",
+    pt_365: "Last 12 months",
+    title_ms: "{label}: {ms} ms",
+    ed_layout: "Layout",
+    ed_layout_clock: "24-hour clock",
+    ed_layout_classic: "Classic (1.x)",
+    ed_default_period: "Period shown when the card opens",
+    ed_history_open: "History open when the card opens",
+    edh_layout: "Classic keeps the score ring and the time-of-day chart of version 1.x",
+    edh_default_period: "Clock layout only",
+    edh_history_open: "Clock layout only",
+    edh_band_start: "Classic layout only: the clock always covers 24 hours",
+    edh_band_end: "Classic layout only: the clock always covers 24 hours",
+    edh_band_size: "Classic layout only: the clock always uses 2-hour bands"
   },
   it: {
-    title: "Vigilanza \u00b7 PVT-B",
-    subtitle: "test di reazione \u00b7 {min} min",
+    title: "Vigilanza · PVT-B",
+    subtitle: "test di reazione · {min} min",
     done_today: "Fatto oggi",
     todo_today: "Da fare oggi",
     points: "punti",
@@ -204,19 +256,19 @@ const PVT_I18N = {
     v_good: "Vigilanza buona",
     v_drop: "Attenzione in calo",
     v_tired: "Molto affaticato: considera una pausa",
-    saving: "Salvataggio\u2026",
+    saving: "Salvataggio…",
     saved: "Salvato nel tuo storico",
     save_failed: "Impossibile salvare il risultato",
-    no_valid: "Nessuna risposta valida: il test non \u00e8 stato aggiunto allo storico",
-    interrupted: "Test interrotto perch\u00e9 la pagina \u00e8 stata nascosta. Ripetilo in primo piano.",
+    no_valid: "Nessuna risposta valida: il test non è stato aggiunto allo storico",
+    interrupted: "Test interrotto perché la pagina è stata nascosta. Ripetilo in primo piano.",
     close: "Chiudi",
     repeat: "Ripeti il test",
     history: "Storico",
-    h_days: "Tempi di reazione \u00b7 ultimi 7 giorni",
-    h_bands: "Tempi di reazione \u00b7 fasce orarie {start}-{end} \u00b7 tutti i test",
-    legend_range: "migliore \u00b7 peggiore",
+    h_days: "Tempi di reazione · ultimi 7 giorni",
+    h_bands: "Tempi di reazione · fasce orarie {start}-{end} · tutti i test",
+    legend_range: "migliore · peggiore",
     legend_mean: "medio",
-    h_summary: "medio {ms} ms \u00b7 {tests}",
+    h_summary: "medio {ms} ms · {tests}",
     tests_one: "{n} test",
     tests_other: "{n} test",
     h_note: "{tests} dal {date}",
@@ -225,7 +277,7 @@ const PVT_I18N = {
     h_empty_days: "Nessun test negli ultimi 7 giorni.",
     h_empty_bands: "Nessun test tra le {start}:00 e le {end}:00.",
     h_empty: "Nessun test registrato: lo storico parte dal primo test.",
-    h_loading: "caricamento storico\u2026",
+    h_loading: "caricamento storico…",
     h_unavailable: "Storico non disponibile",
     today: "oggi",
     mode_touch: "touch",
@@ -268,20 +320,226 @@ const PVT_I18N = {
     edh_isi_min: "Standard PVT-B: 1 s",
     edh_isi_max: "Standard PVT-B: 4 s",
     edh_lapse_ms: "Standard PVT-B: 355 ms",
-    edh_warmup: "I primi stimoli sono pi\u00f9 lenti e vengono esclusi dai risultati",
+    edh_warmup: "I primi stimoli sono più lenti e vengono esclusi dai risultati",
     edh_offset_touch: "Sottratta da ogni risposta touch. Un touchscreen aggiunge di solito 50-80 ms rispetto a un mouse",
     edh_offset_mouse: "Sottratta da ogni risposta con il mouse",
     edh_offset_keyboard: "Sottratta da ogni risposta da tastiera (Spazio o Invio)",
     edh_score_entity: "I risultati vengono scritti anche in questi helper, per automazioni o card degli obiettivi",
-    edh_stat_mean_entity: "Le loro statistiche a lungo termine sono un backup permanente: se lo storico della card \u00e8 vuoto, viene ricostruito da qui",
+    edh_stat_mean_entity: "Le loro statistiche a lungo termine sono un backup permanente: se lo storico della card è vuoto, viene ricostruito da qui",
     ed_hp_title: "Helper per automazioni e backup",
     ed_hp_desc: "Crea gli helper con un clic e li collega alla card. Ogni risultato diventa disponibile anche ad automazioni, card degli obiettivi e grafici di Home Assistant, e viene copiato nelle statistiche a lungo termine, da cui la card sa ricostruire lo storico.",
     ed_hp_button: "Crea helper",
     ed_hp_busy: "Creazione degli helper...",
-    ed_hp_done: "Fatto: {created} creati, {reused} gi\u00e0 presenti. Salva la card per mantenere i collegamenti.",
-    ed_hp_fail: "Non \u00e8 stato possibile creare tutti gli helper: {error}",
-    ed_hp_admin: "Solo un amministratore pu\u00f2 creare gli helper.",
-    ed_hp_linked: "{n} helper collegati su {total}"
+    ed_hp_done: "Fatto: {created} creati, {reused} già presenti. Salva la card per mantenere i collegamenti.",
+    ed_hp_fail: "Non è stato possibile creare tutti gli helper: {error}",
+    ed_hp_admin: "Solo un amministratore può creare gli helper.",
+    ed_hp_linked: "{n} helper collegati su {total}",
+    done_test: "Test fatto oggi",
+    not_done: "Non hai ancora fatto il test",
+    cmp_faster: "{n} ms più veloce della tua media",
+    cmp_slower: "{n} ms più lento della tua media",
+    cmp_same: "Come la tua media",
+    usual_best: "Di solito sei più pronto {band}",
+    between: "tra le {from} e le {to}",
+    between_from1: "tra l'{from} e le {to}",
+    between_to1: "tra le {from} e l'{to}",
+    range: "dalle {from} alle {to}",
+    range_from1: "dall'{from} alle {to}",
+    range_to1: "dalle {from} all'{to}",
+    row_best: "Più pronto {band}",
+    row_slow: "Più lento {band}",
+    clock_best: "La tua ora",
+    clock_try: "Prova in orari diversi",
+    clock_label: "Tempi di reazione per ora del giorno",
+    chart_label: "Grafico dello storico",
+    a_value: "{label}, {ms} millisecondi, {tests}",
+    no_tests: "nessun test",
+    lg_upto: "fino a {n} ms",
+    lg_from_to: "da {from} a {to}",
+    lg_one: "{n} ms",
+    lg_lapse: "da {n}, lapse",
+    lg_range: "dal migliore al peggiore",
+    lg_range_year: "migliori e peggiori medi",
+    lg_mean: "tempo medio",
+    period_group: "Periodo dello storico",
+    p_7: "7 giorni",
+    p_30: "30 giorni",
+    p_365: "Anno",
+    pt_7: "Ultimi 7 giorni",
+    pt_30: "Ultimi 30 giorni",
+    pt_365: "Ultimi 12 mesi",
+    title_ms: "{label}: {ms} ms",
+    ed_layout: "Layout",
+    ed_layout_clock: "Orologio di 24 ore",
+    ed_layout_classic: "Classico (1.x)",
+    ed_default_period: "Periodo mostrato all'apertura",
+    ed_history_open: "Storico aperto all'apertura",
+    edh_layout: "Il classico mantiene l'anello del punteggio e il grafico per fasce orarie della versione 1.x",
+    edh_default_period: "Solo per il layout orologio",
+    edh_history_open: "Solo per il layout orologio",
+    edh_band_start: "Solo per il layout classico: l'orologio copre sempre 24 ore",
+    edh_band_end: "Solo per il layout classico: l'orologio copre sempre 24 ore",
+    edh_band_size: "Solo per il layout classico: l'orologio usa sempre fasce di 2 ore"
+  },
+  de: {
+    title: "Vigilanz · PVT-B",
+    subtitle: "Reaktionstest · {min} Min.",
+    done_today: "Heute erledigt",
+    todo_today: "Heute offen",
+    points: "Punkte",
+    mean: "Mittlere Zeit",
+    best: "Beste",
+    worst: "Schlechteste",
+    lapses: "Aussetzer",
+    false_starts: "Fehlstarts",
+    last_test: "Letzter Test: {when}",
+    when_today: "heute um {time} Uhr",
+    when_yesterday: "gestern um {time} Uhr",
+    when_date: "{date} um {time} Uhr",
+    no_test: "Noch kein Test: Miss jetzt deine Vigilanz.",
+    start: "Test starten",
+    retry: "Nochmal (Punktzahl schlagen)",
+    stop: "Abbrechen",
+    hint: "tippe, sobald die Zahl erscheint",
+    arena_label: "Testbereich: Tippe, klicke oder drücke die Leertaste, sobald die Zahl erscheint",
+    warmup_n: "Aufwärmen {i}/{n}",
+    stimuli_one: "{n} Reiz",
+    stimuli_other: "{n} Reize",
+    too_early: "Zu früh!",
+    no_response: "Keine Reaktion",
+    warmup: "Aufwärmen",
+    lapse: "Aussetzer",
+    fast: "Blitzschnell!",
+    great: "Sehr gut",
+    good: "Gut",
+    v_brilliant: "Glänzende Reflexe",
+    v_good: "Gute Vigilanz",
+    v_drop: "Aufmerksamkeit lässt nach",
+    v_tired: "Sehr müde: Denk an eine Pause",
+    saving: "Wird gespeichert…",
+    saved: "In deinem Verlauf gespeichert",
+    save_failed: "Das Ergebnis konnte nicht gespeichert werden",
+    no_valid: "Keine gültige Reaktion: Der Test wurde nicht in den Verlauf aufgenommen",
+    interrupted: "Test abgebrochen, weil die Seite ausgeblendet wurde. Wiederhole ihn im Vordergrund.",
+    close: "Schließen",
+    repeat: "Test wiederholen",
+    history: "Verlauf",
+    h_days: "Reaktionszeiten · letzte 7 Tage",
+    h_bands: "Reaktionszeiten · Tageszeit {start}-{end} · alle Tests",
+    legend_range: "beste · schlechteste",
+    legend_mean: "Mittel",
+    h_summary: "Mittel {ms} ms · {tests}",
+    tests_one: "{n} Test",
+    tests_other: "{n} Tests",
+    h_note: "{tests} seit {date}",
+    h_imported: "{n} aus Helfern importiert",
+    h_outside: "{n} außerhalb {start}-{end}, nicht im Tageszeitdiagramm",
+    h_empty_days: "Keine Tests in den letzten 7 Tagen.",
+    h_empty_bands: "Keine Tests zwischen {start}:00 und {end}:00 Uhr.",
+    h_empty: "Noch keine Tests: Dein Verlauf beginnt mit dem ersten Test.",
+    h_loading: "Verlauf wird geladen…",
+    h_unavailable: "Verlauf nicht verfügbar",
+    today: "heute",
+    mode_touch: "Touch",
+    mode_mouse: "Maus",
+    mode_keyboard: "Tastatur",
+    open: "{entity} öffnen",
+    picker_name: "PVT-B Vigilance Card",
+    picker_desc: "3-minütiger psychomotorischer Vigilanztest (PVT-B): Reaktionszeiten, Aussetzer, Punktzahl und dauerhafter Verlauf.",
+    ed_g_test: "Test",
+    ed_g_history: "Verlauf",
+    ed_g_helpers: "Helfer (optional)",
+    ed_g_import: "Statistiksensoren (optional)",
+    ed_title: "Titel",
+    ed_icon: "Symbol",
+    ed_duration: "Testdauer",
+    ed_isi_min: "Minimale Wartezeit zwischen den Reizen",
+    ed_isi_max: "Maximale Wartezeit zwischen den Reizen",
+    ed_lapse_ms: "Schwelle für Aussetzer",
+    ed_warmup: "Aufwärmreize (nicht gewertet)",
+    ed_offset_touch: "Ausgleich für Touch-Eingabe",
+    ed_offset_mouse: "Ausgleich für Mauseingabe",
+    ed_offset_keyboard: "Ausgleich für Tastatureingabe",
+    ed_show_history: "Verlauf anzeigen",
+    ed_band_start: "Tageszeitdiagramm: erste Stunde",
+    ed_band_end: "Tageszeitdiagramm: letzte Stunde",
+    ed_band_size: "Tageszeitdiagramm: Stunden pro Balken",
+    ed_score_entity: "Punktzahl (input_number)",
+    ed_mean_entity: "Mittlere Zeit (input_number)",
+    ed_best_entity: "Beste Zeit (input_number)",
+    ed_worst_entity: "Schlechteste Zeit (input_number)",
+    ed_lapses_entity: "Aussetzer (input_number)",
+    ed_false_entity: "Fehlstarts (input_number)",
+    ed_last_entity: "Datum und Uhrzeit des letzten Tests (input_datetime)",
+    ed_count_entity: "Testzähler (counter)",
+    ed_stat_mean_entity: "Statistiksensor: mittlere Zeit",
+    ed_stat_best_entity: "Statistiksensor: beste Zeit",
+    ed_stat_worst_entity: "Statistiksensor: schlechteste Zeit",
+    ed_stat_count_entity: "Statistiksensor: Anzahl der Tests",
+    edh_duration: "PVT-B-Standard: 180 s",
+    edh_isi_min: "PVT-B-Standard: 1 s",
+    edh_isi_max: "PVT-B-Standard: 4 s",
+    edh_lapse_ms: "PVT-B-Standard: 355 ms",
+    edh_warmup: "Die ersten Durchgänge sind langsamer und fließen nicht in die Ergebnisse ein",
+    edh_offset_touch: "Wird von jeder Touch-Reaktion abgezogen. Touchscreens brauchen meist 50-80 ms länger als eine Maus",
+    edh_offset_mouse: "Wird von jeder Mausreaktion abgezogen",
+    edh_offset_keyboard: "Wird von jeder Tastaturreaktion abgezogen (Leertaste oder Eingabetaste)",
+    edh_score_entity: "Die Ergebnisse werden auch in diese Helfer geschrieben, für Automationen oder Zielkarten",
+    edh_stat_mean_entity: "Ihre Langzeitstatistiken sind eine dauerhafte Sicherung: Ist der Verlauf der Karte leer, wird er daraus wiederhergestellt",
+    ed_hp_title: "Helfer für Automationen und Sicherung",
+    ed_hp_desc: "Erstellt die Helfer mit einem Klick und verknüpft sie mit der Karte. Jedes Ergebnis steht dann auch Automationen, Zielkarten und Home-Assistant-Diagrammen zur Verfügung und wird in die Langzeitstatistiken kopiert, aus denen die Karte ihren Verlauf wiederherstellen kann.",
+    ed_hp_button: "Helfer erstellen",
+    ed_hp_busy: "Helfer werden erstellt...",
+    ed_hp_done: "Fertig: {created} erstellt, {reused} bereits vorhanden. Speichere die Karte, um die Verknüpfungen zu behalten.",
+    ed_hp_fail: "Es konnten nicht alle Helfer erstellt werden: {error}",
+    ed_hp_admin: "Nur Administratoren können Helfer erstellen.",
+    ed_hp_linked: "{n} von {total} Helfern verknüpft",
+    done_test: "Test heute erledigt",
+    not_done: "Du hast den Test noch nicht gemacht",
+    cmp_faster: "{n} ms schneller als dein Durchschnitt",
+    cmp_slower: "{n} ms langsamer als dein Durchschnitt",
+    cmp_same: "Genau dein Durchschnitt",
+    usual_best: "Am wachsten bist du meist {band}",
+    between: "zwischen {from} und {to} Uhr",
+    between_from1: "zwischen {from} und {to} Uhr",
+    between_to1: "zwischen {from} und {to} Uhr",
+    range: "von {from} bis {to} Uhr",
+    range_from1: "von {from} bis {to} Uhr",
+    range_to1: "von {from} bis {to} Uhr",
+    row_best: "Am wachsten {band}",
+    row_slow: "Am langsamsten {band}",
+    clock_best: "Dein Hoch",
+    clock_try: "Teste zu anderen Uhrzeiten",
+    clock_label: "Reaktionszeiten nach Tageszeit",
+    chart_label: "Verlaufsdiagramm",
+    a_value: "{label}, {ms} Millisekunden, {tests}",
+    no_tests: "keine Tests",
+    lg_upto: "bis {n} ms",
+    lg_from_to: "{from} bis {to}",
+    lg_one: "{n} ms",
+    lg_lapse: "ab {n}, Aussetzer",
+    lg_range: "beste bis schlechteste",
+    lg_range_year: "beste und schlechteste im Mittel",
+    lg_mean: "mittlere Zeit",
+    period_group: "Zeitraum des Verlaufs",
+    p_7: "7 Tage",
+    p_30: "30 Tage",
+    p_365: "Jahr",
+    pt_7: "Letzte 7 Tage",
+    pt_30: "Letzte 30 Tage",
+    pt_365: "Letzte 12 Monate",
+    title_ms: "{label}: {ms} ms",
+    ed_layout: "Layout",
+    ed_layout_clock: "24-Stunden-Uhr",
+    ed_layout_classic: "Klassisch (1.x)",
+    ed_default_period: "Zeitraum beim Öffnen der Karte",
+    ed_history_open: "Verlauf beim Öffnen der Karte aufgeklappt",
+    edh_layout: "Klassisch behält den Punktering und das Tageszeitdiagramm der Version 1.x",
+    edh_default_period: "Nur für das Uhr-Layout",
+    edh_history_open: "Nur für das Uhr-Layout",
+    edh_band_start: "Nur für das klassische Layout: Die Uhr umfasst immer 24 Stunden",
+    edh_band_end: "Nur für das klassische Layout: Die Uhr umfasst immer 24 Stunden",
+    edh_band_size: "Nur für das klassische Layout: Die Uhr nutzt immer 2-Stunden-Abschnitte"
   }
 };
 
@@ -479,6 +737,245 @@ function pvtBucket(events, opts, now) {
     all: pvtAgg(events),
     first: events.length ? events[0].t : null
   };
+}
+
+/* ---- Clock layout: options and texts ---- */
+
+function pvtLayout(c) { return c && c.layout === "classic" ? "classic" : "clock"; }
+function pvtPeriod(v) { return PVT_PERIODS.indexOf(Number(v)) >= 0 ? Number(v) : PVT_DEFAULTS.default_period; }
+/* "between 9 and 11" / "from 9 to 11"; one o'clock has its own form (articles in Italian) */
+function pvtBandText(lang, base, from, to) {
+  return pvtT(lang, base + (from === 1 ? "_from1" : (to === 1 ? "_to1" : "")), { from: from, to: to });
+}
+function pvtWhen(lang, d, now) {
+  const time = pvtFmtTime(lang, d);
+  if (pvtDayKey(d) === pvtDayKey(now)) return pvtT(lang, "when_today", { time: time });
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (pvtDayKey(d) === pvtDayKey(y)) return pvtT(lang, "when_yesterday", { time: time });
+  return pvtT(lang, "when_date", { date: pvtFmtDate(lang, d, { day: "2-digit", month: "2-digit" }), time: time });
+}
+function pvtCap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/* Last test compared with the mean of the previous ones, in ms (negative = faster). */
+function pvtMeanDiff(events) {
+  if (events.length < 2) return null;
+  const prev = pvtAgg(events.slice(0, -1));
+  return Math.round(events[events.length - 1].mean) - Math.round(prev.mean);
+}
+
+/* ---- Clock layout: 24-hour clock ----
+   Drawing of 400x300 units, center (200,150), 12 on top, clockwise.
+   12 fixed bands of 2 hours that start at odd hours; the last one (23-1) crosses midnight. */
+
+function pvtClockIndex(hour) { return Math.floor(((hour + 23) % 24) / 2); }
+function pvtClockBands(events) {
+  const lists = [];
+  for (let i = 0; i < 12; i++) lists.push([]);
+  for (const e of events) lists[pvtClockIndex(new Date(e.t).getHours())].push(e);
+  return lists.map(function (l, i) { return { from: 1 + 2 * i, to: (3 + 2 * i) % 24, agg: pvtAgg(l) }; });
+}
+/* Indexes of the quickest and slowest band, or null when there are not enough tests.
+   Ties: the band with more tests, then the first one. The two bands are always different. */
+function pvtClockBest(bands) {
+  let best = -1, slow = -1;
+  const ok = function (b) { return b.agg.n >= PVT_CLOCK_MIN_TESTS; };
+  const wins = function (a, b, sign) {
+    const d = (a.agg.mean - b.agg.mean) * sign;
+    return d < 0 || (d === 0 && a.agg.n > b.agg.n);
+  };
+  bands.forEach(function (b, i) { if (ok(b) && (best < 0 || wins(b, bands[best], 1))) best = i; });
+  bands.forEach(function (b, i) { if (ok(b) && i !== best && (slow < 0 || wins(b, bands[slow], -1))) slow = i; });
+  return slow < 0 ? null : { best: best, slow: slow };
+}
+/* Color level of a band. Uses rounded values, like the numbers on screen and the legend. */
+function pvtClockLevel(ms, mean, lapse) {
+  const v = Math.round(ms), n = Math.round(mean);
+  if (v >= lapse) return "lapse";
+  return v <= n || n + 1 > lapse - 1 ? "fast" : "mid";
+}
+function pvtClockLegend(mean, lapse) {
+  const n = Math.round(mean), last = { level: "lapse", key: "lg_lapse", vars: { n: lapse } };
+  if (n + 1 > lapse - 1) return [{ level: "fast", key: "lg_upto", vars: { n: lapse - 1 } }, last];
+  return [
+    { level: "fast", key: "lg_upto", vars: { n: n } },
+    n + 1 === lapse - 1 ? { level: "mid", key: "lg_one", vars: { n: n + 1 } }
+      : { level: "mid", key: "lg_from_to", vars: { from: n + 1, to: lapse - 1 } },
+    last
+  ];
+}
+/* Range of response speeds (1000 / ms) covered by the length of the segments. */
+function pvtClockDomain(bands) {
+  let lo = 2.55, hi = 3.55;
+  for (const b of bands) if (b.agg.n) { lo = Math.min(lo, 1000 / b.agg.mean); hi = Math.max(hi, 1000 / b.agg.mean); }
+  return { min: lo, max: hi };
+}
+/* h = hour (0-24, also beyond 24); r = radius */
+function pvtClockPoint(h, r) {
+  const a = (h - 12) / 24 * 2 * Math.PI - Math.PI / 2;
+  return (200 + Math.cos(a) * r).toFixed(1) + " " + (150 + Math.sin(a) * r).toFixed(1);
+}
+function pvtClockArc(h1, h2, r) {
+  return "M" + pvtClockPoint(h1, r) + "A" + r + " " + r + " 0 " + (h2 - h1 > 12 ? 1 : 0) + " 1 " + pvtClockPoint(h2, r);
+}
+/* Longer = faster, proportional to the response speed 1/RT (Basner & Dinges, Sleep 2011).
+   h = first hour of the band; ms = mean of the band; vmin/vmax = speed domain */
+function pvtClockSegment(h, ms, vmin, vmax) {
+  const q = 68, k = Math.max(0, Math.min(1, (1000 / ms - vmin) / (vmax - vmin)));
+  const r = 72 + k * 42;
+  const g = function (x) { return 4.2 / x * 24 / (2 * Math.PI); }; /* constant gap in px, as hours */
+  const P = pvtClockPoint, R = r.toFixed(1);
+  return "M" + P(h + g(q), q) + "L" + P(h + g(r), r) + "A" + R + " " + R + " 0 0 1 " + P(h + 2 - g(r), r) +
+    "L" + P(h + 2 - g(q), q) + "A" + q + " " + q + " 0 0 0 " + P(h + g(q), q) + "Z";
+}
+/* Band at a point of the drawing; -1 = center, null = outside the dial. */
+function pvtClockHit(x, y) {
+  const dx = x - 200, dy = y - 150, r = Math.sqrt(dx * dx + dy * dy);
+  if (r <= 64) return -1;
+  if (r > 134) return null;
+  return pvtClockIndex(((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) * 24 + 36) % 24);
+}
+/* o: bands, mean (all tests), lapse, last (Date or null), show (index of the marked band or null),
+   k (drawing units per CSS px: keeps the text at 12 px whatever the width of the card) */
+function pvtClockSvg(o) {
+  const dom = pvtClockDomain(o.bands), fs = 12 * o.k;
+  /* the night (21-7) is a ring, so the center shows the background of the card, whatever the theme uses */
+  let s = '<path class="cnight" d="' + pvtClockArc(21, 31, 124) + "L" + pvtClockPoint(31, 63) + "A63 63 0 0 0 " + pvtClockPoint(21, 63) + 'Z"/><circle class="cring" cx="200" cy="150" r="124"/>';
+  for (let h = 0; h < 24; h++) {
+    s += '<path class="ctick" d="M' + pvtClockPoint(h, h % 3 ? 121 : 117) + "L" + pvtClockPoint(h, 127) + '"/>';
+    if (h % 3) continue;
+    const a = (h - 12) / 24 * 2 * Math.PI - Math.PI / 2, grow = Math.max(0, o.k - 1);
+    s += '<text class="cnum" x="' + (200 + Math.cos(a) * (139 + grow * 11)).toFixed(1) + '" y="' +
+      (150 + Math.sin(a) * (139 + grow * 2) + fs * 0.36).toFixed(1) + '" font-size="' + fs.toFixed(1) + '" text-anchor="middle">' + h + "</text>";
+  }
+  o.bands.forEach(function (b) {
+    const g = 4.2 / 72 * 24 / (2 * Math.PI);
+    if (!b.agg.n) { s += '<path class="cnone" d="' + pvtClockArc(b.from + g, b.from + 2 - g, 72) + '"/>'; return; }
+    s += '<g class="seg ' + pvtClockLevel(b.agg.mean, o.mean, o.lapse) + '" data-h="' + b.from + '">';
+    const d = pvtClockSegment(b.from, b.agg.mean, dom.min, dom.max);
+    s += '<path class="sedge" d="' + d + '"/><path class="sfill" d="' + d + '"/></g>';
+  });
+  if (o.show !== null && o.show !== undefined) {
+    const f = o.bands[o.show].from;
+    s += '<path class="cshow" d="' + pvtClockArc(f + 0.2, f + 1.8, 59) + '"/>';
+  }
+  if (o.last) {
+    const h = o.last.getHours() + o.last.getMinutes() / 60, p = pvtClockPoint(h, 124).split(" ");
+    s += '<path class="chand" d="M' + pvtClockPoint(h, 68) + "L" + pvtClockPoint(h, 118) + '"/>' +
+      '<circle class="chdot" cx="' + p[0] + '" cy="' + p[1] + '" r="6"/>';
+  }
+  return '<svg viewBox="0 0 400 300" aria-hidden="true">' + s + "</svg>";
+}
+
+/* ---- Clock layout: history of 7 days, 30 days and 12 months ---- */
+
+function pvtByDay(events) {
+  const byDay = {};
+  for (const e of events) {
+    const k = pvtDayKey(new Date(e.t));
+    (byDay[k] || (byDay[k] = [])).push(e);
+  }
+  return byDay;
+}
+/* One slot per calendar day, the last one is today. */
+function pvtDays(events, count, now) {
+  const byDay = pvtByDay(events), out = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    out.push({ date: d, today: i === 0, agg: pvtAgg(byDay[pvtDayKey(d)] || []) });
+  }
+  return out;
+}
+/* Last 12 calendar months, the current one included. Mean weighted by tests; low and high are
+   the averages of the best and worst time of each day, so that a single very slow response
+   does not distort the month (extended to the mean when days have very different weights). */
+function pvtMonths(events, now) {
+  const byDay = pvtByDay(events), byMonth = {}, out = [];
+  for (const k of Object.keys(byDay)) (byMonth[k.slice(0, 7)] || (byMonth[k.slice(0, 7)] = [])).push(pvtAgg(byDay[k]));
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const days = byMonth[pvtDayKey(d).slice(0, 7)] || [];
+    let sum = 0, n = 0, lo = 0, hi = 0;
+    for (const a of days) { sum += a.mean * a.n; n += a.n; lo += a.low; hi += a.high; }
+    const mean = n ? sum / n : null;
+    out.push({ date: d, today: i === 0, agg: {
+      mean: mean,
+      low: n ? Math.min(mean, lo / days.length) : null,
+      high: n ? Math.max(mean, hi / days.length) : null,
+      n: n
+    } });
+  }
+  return out;
+}
+function pvtSlotsAgg(slots) {
+  let sum = 0, n = 0;
+  for (const s of slots) if (s.agg.n) { sum += s.agg.mean * s.agg.n; n += s.agg.n; }
+  return { mean: n ? sum / n : null, n: n };
+}
+/* 200-500 ms, wider if needed, never above PVT_AXIS_MAX */
+function pvtAxis(slots, lapse) {
+  let lo = 200, hi = 500;
+  const add = function (a, b) { lo = Math.min(lo, Math.floor(a / 100) * 100); hi = Math.max(hi, Math.ceil(b / 100) * 100); };
+  for (const s of slots) if (s.agg.n) add(s.agg.low, s.agg.high);
+  if (lapse <= PVT_AXIS_MAX) add(lapse, lapse);
+  return { lo: lo, hi: Math.min(PVT_AXIS_MAX, hi) };
+}
+/* Plot area in a drawing of 400x180 units; k as in pvtClockSvg */
+function pvtPlot(k) {
+  const fs = 12 * k, left = Math.round(fs * 1.75 + 10), top = Math.round(Math.max(7, fs * 0.55));
+  return { fs: fs, left: left, width: 396 - left, top: top, height: 180 - top - Math.round(fs * 1.25 + 9) };
+}
+/* o: labels (one per slot, "" = none), lapse, k, sel (selected slot or null), capW, dot (radius) */
+function pvtPeriodSvg(slots, o) {
+  const p = pvtPlot(o.k), ax = pvtAxis(slots, o.lapse), step = p.width / slots.length, fs = p.fs.toFixed(1);
+  const Y = function (v) { return p.top + p.height * (1 - (Math.max(ax.lo, Math.min(ax.hi, v)) - ax.lo) / (ax.hi - ax.lo)); };
+  const X = function (i) { return p.left + step * (i + 0.5); };
+  const text = function (cls, x, y, anchor, t) {
+    return '<text class="' + cls + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="' + fs + '" text-anchor="' + anchor + '">' + pvtEsc(t) + "</text>";
+  };
+  const hline = function (cls, y) {
+    return '<line class="' + cls + '" x1="' + p.left + '" y1="' + y.toFixed(1) + '" x2="396" y2="' + y.toFixed(1) + '"/>';
+  };
+  let bg = "", caps = "", lines = "", dots = "", labels = "", run = [];
+  if (o.sel !== null && slots[o.sel]) {
+    bg += '<rect class="hsel" x="' + (X(o.sel) - step / 2).toFixed(1) + '" y="0" width="' + step.toFixed(1) + '" height="' + (p.top + p.height) + '" rx="4"/>';
+  }
+  const taken = o.lapse <= PVT_AXIS_MAX ? [Y(o.lapse)] : [];
+  for (let v = ax.lo; v <= ax.hi; v += 100) {
+    const y = Y(v);
+    bg += hline("hgrid", y);
+    if (taken.some(function (t) { return Math.abs(t - y) < p.fs * 0.95; })) continue;
+    taken.push(y);
+    bg += text("hlab", p.left - 7, y + p.fs * 0.36, "end", v);
+  }
+  const flush = function () {
+    if (run.length > 1) lines += '<polyline class="hline" points="' + run.join(" ") + '"/>';
+    run = [];
+  };
+  slots.forEach(function (s, i) {
+    if (!s.agg.n) { flush(); return; }
+    const x = X(i), w = o.capW, cut = s.agg.high > ax.hi;
+    let y1 = Y(s.agg.high), y2 = Y(s.agg.low);
+    if (y2 - y1 < 4) { y1 = Math.max(p.top, Math.min(p.top + p.height - 4, (y1 + y2) / 2 - 2)); y2 = y1 + 4; }
+    const r = Math.min(w / 2, (y2 - y1) / 2), rt = cut ? 0 : r, F = function (n) { return n.toFixed(1); };
+    caps += '<path class="hcaps" d="M' + F(x - w / 2) + " " + F(y1 + rt) +
+      (rt ? "A" + F(w / 2) + " " + F(rt) + " 0 0 1 " + F(x + w / 2) + " " + F(y1 + rt) : "H" + F(x + w / 2)) +
+      "V" + F(y2 - r) + "A" + F(w / 2) + " " + F(r) + " 0 0 1 " + F(x - w / 2) + " " + F(y2 - r) + 'Z"/>';
+    run.push(F(x) + "," + F(Y(s.agg.mean)));
+    dots += '<circle class="hdot" cx="' + F(x) + '" cy="' + F(Y(s.agg.mean)) + '" r="' + o.dot + '"/>';
+  });
+  flush();
+  /* labels from the right, skipping those that would touch the next one */
+  let edge = 402;
+  for (let i = slots.length - 1; i >= 0; i--) {
+    if (!o.labels[i]) continue;
+    const half = String(o.labels[i]).length * p.fs * 0.28, x = Math.min(400 - half, X(i));
+    if (x + half > edge) continue;
+    labels += text("hlab", x, 176, "middle", o.labels[i]);
+    edge = x - half - p.fs * 0.35;
+  }
+  const lapse = o.lapse <= PVT_AXIS_MAX
+    ? hline("hlapse", Y(o.lapse)) + text("hlab hlapsel", p.left - 7, Y(o.lapse) + p.fs * 0.36, "end", o.lapse) : "";
+  return '<svg viewBox="0 0 400 180" aria-hidden="true">' + bg + caps + lapse + lines + dots + labels + "</svg>";
 }
 
 /* ---- One-time import of a history already recorded in helpers ----
@@ -729,6 +1226,99 @@ const PVT_CSS =
   "@media (prefers-reduced-motion: reduce){.waitdot{animation:none;}.prog,.tfill,.startbtn{transition:none;}}" +
   "[hidden]{display:none !important;}";
 
+/* Clock layout. Only Home Assistant theme variables. --pvt-line and --pvt-warn are the theme colors
+   blended with the text color of the theme, for enough contrast on light and dark cards. */
+const PVT_CLOCK_CSS =
+  ".clock{--pvt-line:color-mix(in srgb, var(--primary-color) 85%, var(--primary-text-color));" +
+  "--pvt-warn:color-mix(in srgb, var(--warning-color) 55%, var(--primary-text-color));" +
+  "--pvt-tonal:color-mix(in srgb, var(--primary-color) 20%, transparent);" +
+  "--pvt-mid:color-mix(in srgb, var(--primary-color) 42%, var(--card-background-color));" +
+  "padding:16px;}" +
+  ".clock .head{gap:12px;padding:0 0 14px;}" +
+  ".clock .hic{width:40px;height:40px;min-width:40px;color:var(--primary-color);background:var(--pvt-tonal);}" +
+  ".clock .hic ha-icon{--mdc-icon-size:24px;}" +
+  ".clock .htitle{font-weight:500;}" +
+  ".clock .hsub{font-size:13px;}" +
+  ".cverd{font-size:22px;font-weight:500;line-height:1.25;color:var(--primary-text-color);}" +
+  ".cline2{font-size:14px;line-height:1.4;margin-top:4px;color:var(--secondary-text-color);}" +
+  ".cline2.warn{color:var(--pvt-warn);}" +
+  ".cdial{position:relative;max-width:480px;margin:10px auto 0;cursor:pointer;outline:none;border-radius:12px;-webkit-tap-highlight-color:transparent;}" +
+  ".cdial:focus-visible,.hchart2:focus-visible,.clock button:focus-visible{outline:2px solid var(--pvt-line);outline-offset:2px;}" +
+  ".cdial svg,.hchart2 svg{display:block;width:100%;height:auto;}" +
+  ".cdial>ha-icon{position:absolute;left:5%;--mdc-icon-size:22px;color:var(--secondary-text-color);}" +
+  ".cdial .csun{top:5%;}.cdial .cmoon{bottom:5%;}" +
+  ".cnight{fill:color-mix(in srgb, var(--primary-text-color) 7%, transparent);}" +
+  ".cring{fill:none;stroke:var(--divider-color);stroke-width:1;}" +
+  ".ctick{stroke:var(--secondary-text-color);stroke-width:1.2;}" +
+  ".cnum,.hlab{fill:var(--secondary-text-color);}" +
+  ".cnone{fill:none;stroke:var(--divider-color);stroke-width:1.5;stroke-dasharray:4 4;}" +
+  ".seg path{stroke-linejoin:round;transition:d .3s ease;}" +
+  ".seg .sedge{stroke-width:5;}.seg .sfill{stroke-width:3;}" +
+  ".seg.fast .sedge,.seg.mid .sedge{fill:var(--pvt-line);stroke:var(--pvt-line);}" +
+  ".seg.lapse .sedge{fill:var(--pvt-warn);stroke:var(--pvt-warn);}" +
+  ".seg.fast .sfill{fill:var(--primary-color);stroke:var(--primary-color);}" +
+  ".seg.mid .sfill{fill:var(--pvt-mid);stroke:var(--pvt-mid);}" +
+  ".seg.lapse .sfill{fill:var(--warning-color);stroke:var(--warning-color);}" +
+  ".cshow{fill:none;stroke:var(--primary-text-color);stroke-width:3;stroke-linecap:round;}" +
+  ".chand{stroke:var(--primary-text-color);stroke-width:3;stroke-linecap:round;}" +
+  ".chdot{fill:var(--primary-text-color);}" +
+  ".cmid{position:absolute;left:50%;top:50%;width:28%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;" +
+  "font-size:12px;line-height:1.3;color:var(--secondary-text-color);}" +
+  ".cmid b{display:block;font-size:24px;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color);}" +
+  ".cmid i{display:block;font-style:normal;font-size:14px;color:var(--primary-text-color);white-space:nowrap;}" +
+  ".cmid.small{line-height:1.15;}.cmid.small b{font-size:18px;}.cmid.small i{font-size:12px;}" +
+  ".clegend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:10px 0 14px;font-size:12px;color:var(--secondary-text-color);}" +
+  ".clegend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}" +
+  ".clegend span::before,.crow::before{content:\"\";flex:none;box-sizing:border-box;width:10px;height:10px;border-radius:2px;border:1px solid;}" +
+  ".crow::before{width:12px;height:12px;border-radius:50%;}" +
+  ".clock .lv-fast::before{background:var(--primary-color);border-color:var(--pvt-line);}" +
+  ".clock .lv-mid::before{background:var(--pvt-mid);border-color:var(--pvt-line);}" +
+  ".clock .lv-lapse::before{background:var(--warning-color);border-color:var(--pvt-warn);}" +
+  ".clock .lv-last::before{background:var(--secondary-text-color);border-color:var(--secondary-text-color);}" +
+  ".crows{border-top:1px solid var(--divider-color);padding:8px 0;}" +
+  ".crow{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:30px;padding:0;border:none;background:none;" +
+  "font:inherit;font-size:14px;text-align:start;color:var(--primary-text-color);}" +
+  ".crow span{flex:1;min-width:0;}.crow b{font-weight:500;white-space:nowrap;}" +
+  "button.crow{cursor:pointer;}button.crow:hover span{text-decoration:underline;}" +
+  ".cbtn{width:100%;height:48px;border:none;border-radius:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;" +
+  "font:inherit;font-size:15px;font-weight:500;color:var(--text-primary-color);background:var(--primary-color);}" +
+  ".cbtn.tonal{color:var(--primary-text-color);background:var(--pvt-tonal);}" +
+  ".cbtn:hover{filter:brightness(1.07);}.cbtn ha-icon{--mdc-icon-size:20px;}" +
+  ".chist{margin-top:14px;border-top:1px solid var(--divider-color);padding-top:6px;}" +
+  ".chhead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;border:none;background:none;cursor:pointer;" +
+  "font:inherit;font-size:14px;font-weight:500;text-align:start;color:var(--primary-text-color);}" +
+  ".chhead ha-icon{--mdc-icon-size:22px;color:var(--secondary-text-color);}" +
+  ".chhead .hn{flex:1;text-align:end;font-size:13px;font-weight:400;color:var(--secondary-text-color);}" +
+  ".chhead .chev{transition:transform .2s ease;}.chhead[aria-expanded=false] .chev{transform:rotate(180deg);}" +
+  ".cperiods{display:flex;gap:2px;margin:6px 0 12px;padding:3px;border-radius:23px;background:color-mix(in srgb, var(--primary-text-color) 6%, transparent);}" +
+  ".cperiods button{flex:1;min-width:0;min-height:40px;padding:0 4px;border:none;border-radius:20px;background:none;cursor:pointer;" +
+  "font:inherit;font-size:13px;font-weight:500;color:color-mix(in srgb, var(--secondary-text-color) 70%, var(--primary-text-color));}" +
+  ".cperiods button[aria-pressed=true]{color:var(--primary-text-color);background:color-mix(in srgb, var(--primary-color) 30%, transparent);}" +
+  ".cptitle{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;margin-bottom:10px;font-size:14px;font-weight:500;color:var(--primary-text-color);}" +
+  ".cptitle span{font-size:13px;font-weight:400;color:var(--secondary-text-color);}" +
+  ".hchart2{max-width:560px;margin:0 auto;touch-action:pan-y;cursor:pointer;outline:none;border-radius:6px;-webkit-tap-highlight-color:transparent;}" +
+  ".hgrid{stroke:var(--divider-color);stroke-width:1;}" +
+  ".hsel{fill:color-mix(in srgb, var(--primary-text-color) 10%, transparent);}" +
+  ".hcaps{fill:color-mix(in srgb, var(--primary-color) 35%, transparent);}" +
+  ".hline{fill:none;stroke:var(--pvt-line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}" +
+  ".hdot{fill:var(--pvt-line);}" +
+  ".hlapse{stroke:var(--pvt-warn);stroke-width:1.2;stroke-dasharray:4 4;}" +
+  ".hlapsel{fill:var(--pvt-warn);}" +
+  ".hlegend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-size:12px;color:var(--secondary-text-color);}" +
+  ".hlegend span{display:inline-flex;align-items:center;gap:6px;}" +
+  ".hlegend span::before{content:\"\";width:8px;height:16px;border-radius:4px;background:color-mix(in srgb, var(--primary-color) 35%, transparent);}" +
+  ".hlegend span+span::before{height:8px;background:var(--pvt-line);}" +
+  ".clock .hnote{font-size:12px;margin-top:8px;}" +
+  ".clock .tfill{background:var(--primary-color);}" +
+  ".clock .trials,.clock .hintb{font-size:12px;color:rgba(255,255,255,.6);}" +
+  ".clock .hintb{max-width:55%;}" +
+  ".clock .doneverd{font-size:20px;font-weight:500;margin:0 0 12px;}" +
+  ".clock .stat .l{font-size:12px;}.clock .stat .v{font-weight:500;}.clock .stat .v span{font-size:12px;}" +
+  ".clock .savednote{font-size:12px;margin:12px 2px;}" +
+  ".clock .ghostbtn{min-height:48px;border-radius:24px;font-weight:500;}" +
+  ".clock .ghostbtn.accent{font-weight:500;color:var(--text-primary-color);background:var(--primary-color);}" +
+  "@media (prefers-reduced-motion: reduce){.seg path,.chhead .chev{transition:none;}}";
+
 /* ------------------------------------------------------------------ */
 /* Card                                                                */
 /* ------------------------------------------------------------------ */
@@ -740,19 +1330,32 @@ class PvtVigilanceCard extends HTMLElement {
   setConfig(config) {
     if (config && typeof config !== "object") throw new Error("Invalid configuration");
     this._c = Object.assign({}, PVT_DEFAULTS, config || {});
+    this._clock = pvtLayout(this._c) === "clock";
+    this._period = pvtPeriod(this._c.default_period);
+    this._open = this._c.history_open !== false;
+    this._band = null; /* band picked on the clock */
+    this._slot = null; /* day or month picked in the history */
     this._abortSilently();
     this._built = false;
     if (this.shadowRoot) this._build();
   }
-  getCardSize() { return this._c && this._c.show_history === false ? 6 : 9; }
+  getCardSize() {
+    const c = this._c || PVT_DEFAULTS, hist = c.show_history !== false;
+    if (pvtLayout(c) === "classic") return hist ? 9 : 6;
+    return hist ? (c.history_open === false ? 14 : 20) : 13;
+  }
   getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
 
   connectedCallback() {
     if (!this._built && this._c) this._build();
+    else this._observe();
     /* pick up tests saved from other devices while this view was not shown */
     if (this._store && this._loadedAt && Date.now() - this._loadedAt > 300000) this._storeLoad();
   }
-  disconnectedCallback() { this._abortSilently(); }
+  disconnectedCallback() {
+    this._abortSilently();
+    if (this._ro) this._ro.disconnect();
+  }
 
   set hass(h) {
     this._h = h;
@@ -806,6 +1409,7 @@ class PvtVigilanceCard extends HTMLElement {
         '<circle class="prog" id="' + p + 'ring" cx="38" cy="38" r="34" stroke="var(--amber-color,#ffc107)" stroke-dasharray="0 ' + CIRC + '" transform="rotate(-90 38 38)"/></svg>' +
         '<div class="rv"><div class="rval" id="' + p + 'score">--</div><div class="runit">' + pvtEsc(t("points")) + "</div></div></div>";
     };
+    const classic = !this._clock;
     const histHtml = c.show_history === false ? "" :
       '<div class="hist"><div class="hhead" id="hhead" role="button" tabindex="0"><ha-icon icon="mdi:history"></ha-icon><span>' + pvtEsc(t("history")) + "</span>" +
       '<span class="hn" id="hn"></span><ha-icon class="chev" id="hchev" icon="mdi:chevron-up"></ha-icon></div>' +
@@ -816,16 +1420,16 @@ class PvtVigilanceCard extends HTMLElement {
       '<div class="hnote" id="hnote">' + pvtEsc(t("h_loading")) + "</div>" +
       "</div></div>";
     this.shadowRoot.innerHTML =
-      "<style>" + PVT_CSS + "</style>" +
-      "<ha-card>" +
+      "<style>" + PVT_CSS + (classic ? "" : PVT_CLOCK_CSS) + "</style>" +
+      (classic ? "<ha-card>" : '<ha-card class="clock">') +
       '<div class="head"><div class="hic"><ha-icon icon="' + pvtEsc(c.icon || PVT_DEFAULTS.icon) + '"></ha-icon></div>' +
       '<div class="htxt"><div class="htitle">' + pvtEsc(title) + "</div>" +
-      '<div class="hsub">' + pvtEsc(t("subtitle", { min: minutes })) + "</div></div>" +
-      '<div class="chip" id="hchip">--</div></div>' +
-      '<div id="idle"><div class="idlerow">' + ring("i") + stats("i") + "</div>" +
+      '<div class="hsub" id="hsub">' + pvtEsc(t("subtitle", { min: minutes })) + "</div></div>" +
+      (classic ? '<div class="chip" id="hchip">--</div>' : "") + "</div>" +
+      (classic ? '<div id="idle"><div class="idlerow">' + ring("i") + stats("i") + "</div>" +
       '<div class="lastcap" id="ilast">' + pvtEsc(t("no_test")) + "</div>" +
       '<button class="startbtn" id="startbtn"><ha-icon icon="mdi:play"></ha-icon><span id="startlbl">' + pvtEsc(t("start")) + "</span></button>" +
-      histHtml + "</div>" +
+      histHtml + "</div>" : this._clockIdleHtml()) +
       '<div id="stage" hidden>' +
       '<div class="topbar"><div class="tbar"><div class="tfill" id="tfill"></div></div>' +
       '<div class="tleft" id="tleft">3:00</div>' +
@@ -833,8 +1437,8 @@ class PvtVigilanceCard extends HTMLElement {
       '<div class="arena" id="arena" role="button" tabindex="0" aria-label="' + pvtEsc(t("arena_label")) + '">' +
       '<div id="acontent"></div><div class="trials" id="trials"></div>' +
       '<div class="hintb" id="hintb">' + pvtEsc(t("hint")) + "</div></div></div>" +
-      '<div id="done" hidden><div class="idlerow">' + ring("d") + stats("d") + "</div>" +
-      '<div class="doneverd" id="dverd"></div>' +
+      '<div id="done" hidden>' + (classic ? '<div class="idlerow">' + ring("d") + stats("d") + '</div><div class="doneverd" id="dverd"></div>'
+        : '<div class="doneverd" id="dverd"></div>' + stats("d")) +
       '<div class="savednote" id="dsaved"><ha-icon id="dsavedicon" icon="mdi:check-circle"></ha-icon><span id="dsavedtxt"></span></div>' +
       '<div class="btnrow"><button class="ghostbtn" id="closebtn">' + pvtEsc(t("close")) + "</button>" +
       '<button class="ghostbtn accent" id="againbtn">' + pvtEsc(t("repeat")) + "</button></div></div>" +
@@ -857,7 +1461,7 @@ class PvtVigilanceCard extends HTMLElement {
         if (!ev.repeat) self._tap(ev, "keyboard");
       }
     });
-    const hhead = this._el("hhead");
+    const hhead = classic ? this._el("hhead") : null;
     if (hhead) {
       const toggle = function () {
         const b = self._el("hbody"), ch = self._el("hchev");
@@ -889,10 +1493,12 @@ class PvtVigilanceCard extends HTMLElement {
       wire("st_" + p + "false", c.false_entity);
     });
     wire("ilast", c.last_entity);
+    if (!classic) this._wireClock();
     this._built = true;
     this._sig = null;
+    this._day = null;
     this._refreshIdle(true);
-    this._renderHistory();
+    if (classic) this._renderHistory(); /* the clock layout has drawn it already */
   }
 
   _show(which) {
@@ -926,6 +1532,7 @@ class PvtVigilanceCard extends HTMLElement {
 
   _refreshIdle(force) {
     if (!this._built || !this._c) return;
+    if (this._clock) { this._refreshClock(force); return; }
     const v = this._lastValues();
     const sig = JSON.stringify(v) + "|" + (this._notice || "") + "|" + (this._store ? this._store.tests.length : -1);
     if (!force && sig === this._sig) return;
@@ -956,13 +1563,7 @@ class PvtVigilanceCard extends HTMLElement {
       } else {
         cap.classList.remove("warn");
         if (d) {
-          const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-          const time = pvtFmtTime(this._lang, d);
-          let when;
-          if (isToday) when = this._t("when_today", { time: time });
-          else if (pvtDayKey(d) === pvtDayKey(y)) when = this._t("when_yesterday", { time: time });
-          else when = this._t("when_date", { date: pvtFmtDate(this._lang, d, { day: "2-digit", month: "2-digit" }), time: time });
-          cap.textContent = this._t("last_test", { when: when });
+          cap.textContent = this._t("last_test", { when: pvtWhen(this._lang, d, now) });
         } else {
           cap.textContent = this._t("no_test");
         }
@@ -984,6 +1585,12 @@ class PvtVigilanceCard extends HTMLElement {
   }
 
   _renderHistory() {
+    if (this._built && this._clock) {
+      /* never draw while a test is running: _refreshClock does it afterwards */
+      if (this._testRunning()) this._day = null;
+      else this._renderClockData();
+      return;
+    }
     if (!this._built || !this._c || this._c.show_history === false) return;
     const nd = this._el("hdays"), nb = this._el("hbands"), note = this._el("hnote"), hn = this._el("hn"), bt = this._el("hbandtitle");
     if (!nd || !nb) return;
@@ -1020,6 +1627,286 @@ class PvtVigilanceCard extends HTMLElement {
     }
   }
 
+  /* ---------------- clock layout ---------------- */
+  _clockIdleHtml() {
+    const t = this._t.bind(this), period = this._period;
+    const hist = this._c.show_history === false ? "" :
+      '<div class="chist"><button type="button" class="chhead" id="hhead" aria-expanded="' + this._open + '" aria-controls="hbody">' +
+      '<ha-icon icon="mdi:history"></ha-icon><span>' + pvtEsc(t("history")) + '</span><span class="hn" id="hn"></span>' +
+      '<ha-icon class="chev" icon="mdi:chevron-up"></ha-icon></button>' +
+      '<div id="hbody"' + (this._open ? "" : " hidden") + '><div id="hdata">' +
+      '<div class="cperiods" role="group" aria-label="' + pvtEsc(t("period_group")) + '">' + PVT_PERIODS.map(function (p) {
+        return '<button type="button" data-p="' + p + '" aria-pressed="' + (p === period) + '">' + pvtEsc(t("p_" + p)) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="cptitle"><div id="hptitle"></div><span id="hpsub"></span></div>' +
+      '<div class="hchart2" id="hchart" role="slider" tabindex="0" aria-label="' + pvtEsc(t("chart_label")) + '"></div>' +
+      '<div class="hlegend"><span id="hlrange"></span><span>' + pvtEsc(t("lg_mean")) + "</span></div></div>" +
+      '<div class="hnote" id="hnote"></div></div></div>';
+    return '<div id="idle"><div class="cverd" id="cverd"></div><div class="cline2" id="cline2"></div>' +
+      '<div class="cdial" id="cdial" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="11" aria-label="' + pvtEsc(t("clock_label")) + '">' +
+      '<div id="cface"></div><ha-icon class="csun" icon="mdi:white-balance-sunny"></ha-icon><ha-icon class="cmoon" icon="mdi:weather-night"></ha-icon>' +
+      '<div class="cmid" id="cmid"></div></div>' +
+      '<div class="clegend" id="clegend"></div><div class="crows" id="crows"></div>' +
+      '<button type="button" class="cbtn" id="startbtn"><ha-icon icon="mdi:play"></ha-icon><span id="startlbl"></span></button>' +
+      hist + "</div>";
+  }
+  _wireClock() {
+    const self = this, dial = this._el("cdial"), chart = this._el("hchart"), head = this._el("hhead");
+    const pick = function (i) { self._band = i; self._renderClock(); };
+    dial.addEventListener("click", function (ev) {
+      const r = dial.getBoundingClientRect();
+      if (!r.width) return;
+      const i = pvtClockHit((ev.clientX - r.left) / r.width * 400, (ev.clientY - r.top) / r.width * 400);
+      if (i !== null) pick(i < 0 || i === self._band ? null : i);
+    });
+    dial.addEventListener("keydown", function (ev) {
+      const step = self._arrow(ev);
+      if (ev.key === "Escape") { pick(null); return; }
+      if (!step) return;
+      ev.preventDefault();
+      const from = self._bandShown();
+      pick(from === null ? (step > 0 ? 0 : 11) : (from + step + 12) % 12);
+    });
+    this._el("crows").addEventListener("click", function (ev) {
+      const ent = self._c.mean_entity;
+      if (!ev.target.closest("button") || !self._has(ent)) return;
+      self.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: ent }, bubbles: true, composed: true }));
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      if (this._ro) this._ro.disconnect();
+      /* the drawings scale with the card: redraw to keep the text at 12 px */
+      this._ro = new ResizeObserver(function () {
+        if (self._scale("cdial") !== self._kDial) self._renderClock();
+        if (chart && self._scale("hchart") !== self._kChart) self._renderPeriod();
+      });
+      this._observe();
+    }
+    if (!head) return;
+    head.addEventListener("click", function () {
+      self._open = !self._open;
+      self._el("hbody").hidden = !self._open;
+      head.setAttribute("aria-expanded", String(self._open));
+    });
+    this.shadowRoot.querySelectorAll(".cperiods button").forEach(function (b, i, all) {
+      b.addEventListener("click", function () {
+        self._period = Number(b.dataset.p);
+        self._slot = null;
+        all.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        self._renderPeriod();
+      });
+    });
+    /* tap or drag to pick a day or a month; a vertical scroll cancels the gesture */
+    const slotAt = function (ev) {
+      const r = chart.getBoundingClientRect(), p = pvtPlot(self._kChart || 1), n = self._slots.length;
+      const i = Math.floor(((ev.clientX - r.left) / r.width * 400 - p.left) / p.width * n);
+      return Math.max(0, Math.min(n - 1, i));
+    };
+    const select = function (i) { if (i !== self._slot) { self._slot = i; self._renderPeriod(); } };
+    let drag = null;
+    chart.addEventListener("pointerdown", function (ev) {
+      if (ev.button > 0 || !ev.isPrimary || !self._slots) return;
+      drag = { before: self._slot, first: slotAt(ev), moved: false };
+      try { chart.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      select(drag.first);
+    });
+    chart.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      const i = slotAt(ev);
+      if (i !== drag.first) drag.moved = true;
+      select(i);
+    });
+    chart.addEventListener("pointerup", function () {
+      if (drag && !drag.moved && drag.before === drag.first) select(null);
+      drag = null;
+    });
+    chart.addEventListener("pointercancel", function () { if (drag) select(drag.before); drag = null; });
+    chart.addEventListener("keydown", function (ev) {
+      if (!self._slots) return;
+      const step = self._arrow(ev), n = self._slots.length;
+      if (ev.key === "Escape") { select(null); return; }
+      if (!step) return;
+      ev.preventDefault();
+      select(self._slot === null ? n - 1 : Math.max(0, Math.min(n - 1, self._slot + step)));
+    });
+  }
+  _arrow(ev) {
+    if (ev.key === "ArrowRight" || ev.key === "ArrowUp") return 1;
+    return ev.key === "ArrowLeft" || ev.key === "ArrowDown" ? -1 : 0;
+  }
+  _observe() {
+    if (!this._ro) return;
+    for (const id of ["cdial", "hchart"]) if (this._el(id)) this._ro.observe(this._el(id));
+  }
+  /* drawing units per CSS px; a hidden element keeps the last value */
+  _scale(id) {
+    const el = this._el(id), w = el ? el.getBoundingClientRect().width : 0;
+    return w ? Math.min(2, Math.round(400 / w * 50) / 50) : (id === "cdial" ? this._kDial : this._kChart) || 1;
+  }
+  _lapse() { return Math.round(pvtClamp(this._c.lapse_ms, 150, 1000, 355)); }
+
+  /* last test in the history; the helpers only add a missing score (imported tests)
+     or replace a history that cannot be read */
+  _clockLast() {
+    const tests = this._store ? this._store.tests : [];
+    if (!tests.length) return this._storeError ? this._lastValues() : { t: null };
+    const e = tests[tests.length - 1];
+    let score = e[4];
+    if (score === null || score === undefined) {
+      const v = this._lastValues();
+      score = v.t !== null && v.t >= e[0] && v.t - e[0] < PVT_HOUR ? v.score : null;
+    }
+    return { t: e[0], mean: Number(e[1]), score: score };
+  }
+  /* header, verdict and button; on a new day or a new test also the clock and the history */
+  _refreshClock(force) {
+    const v = this._clockLast(), now = new Date(), lang = this._lang, today = pvtDayKey(now);
+    const sig = [JSON.stringify(v), this._notice || "", this._store ? this._store.tests.length : -1, !!this._storeError, today].join("|");
+    if (!force && sig === this._sig) return;
+    this._sig = sig;
+    if (today !== this._day) { this._day = today; this._slot = null; this._renderHistory(); }
+    const d = v.t ? new Date(v.t) : null, done = !!d && pvtDayKey(d) === today;
+    const when = d ? pvtWhen(lang, d, now) : "";
+    const minutes = Math.max(1, Math.round(pvtClamp(this._c.duration, 30, 600, 180) / 60));
+    this._el("hsub").textContent = !d ? this._t("subtitle", { min: minutes }) : (done ? pvtCap(when) : this._t("last_test", { when: when }));
+    const btn = this._el("startbtn");
+    btn.className = "cbtn" + (done ? " tonal" : "");
+    this._el("startlbl").textContent = this._t(done ? "repeat" : "start");
+    let head = "", line = "", warn = false;
+    if (!this._store) {
+      line = this._t("h_loading");
+    } else {
+      const data = this._data || {};
+      if (done) {
+        const mean = pvtValid(v.mean) ? v.mean : null;
+        head = this._t(pvtVerdictKey(v.score === undefined ? null : v.score, mean) || "done_test");
+        const diff = data.diff;
+        if (diff !== null && diff !== undefined) line = this._t(diff ? (diff < 0 ? "cmp_faster" : "cmp_slower") : "cmp_same", { n: Math.abs(diff) });
+      } else if (d) {
+        head = this._t("not_done");
+        if (data.best) {
+          const b = data.bands[data.best.best];
+          line = this._t("usual_best", { band: pvtBandText(lang, "between", b.from, b.to) });
+        }
+      } else {
+        head = this._t("no_test");
+      }
+      if (this._storeError && !this._store.tests.length) { line = this._t("h_unavailable"); warn = true; }
+    }
+    if (this._notice) { line = this._notice; warn = true; }
+    this._el("cverd").textContent = head;
+    const l2 = this._el("cline2");
+    l2.textContent = line;
+    l2.hidden = !line;
+    l2.className = "cline2" + (warn ? " warn" : "");
+  }
+  /* everything that depends on the stored tests */
+  _renderClockData() {
+    const events = this._store ? this._store.tests.map(pvtEntryToEvent) : [];
+    const bands = pvtClockBands(events);
+    this._data = { events: events, bands: bands, best: pvtClockBest(bands), all: pvtAgg(events), diff: pvtMeanDiff(events) };
+    this._renderClock();
+    this._renderPeriod();
+  }
+  _bandShown() {
+    if (this._band !== null) return this._band;
+    return this._data && this._data.best ? this._data.best.best : null;
+  }
+  _renderClock() {
+    const D = this._data, lang = this._lang, self = this;
+    if (!D) return;
+    this._kDial = this._scale("cdial");
+    const lapse = this._lapse(), last = D.events.length ? D.events[D.events.length - 1] : null, show = this._bandShown();
+    const face = this._el("cface"), next = document.createElement("div");
+    /* new outlines are applied to the previous drawing first, so that the segments move in one short transition */
+    const old = {};
+    face.querySelectorAll(".seg").forEach(function (g) { old[g.dataset.h] = g.querySelector("path").getAttribute("d"); });
+    next.innerHTML = pvtClockSvg({ bands: D.bands, mean: D.all.mean, lapse: lapse, last: last ? new Date(last.t) : null,
+      show: this._kDial > 1.5 ? null : show, k: this._kDial }); /* on a very narrow card the arc would touch the text */
+    const moved = [];
+    next.querySelectorAll(".seg path").forEach(function (p) {
+      const from = old[p.parentNode.dataset.h], to = p.getAttribute("d");
+      if (from && from !== to) { moved.push([p, to]); p.setAttribute("d", from); }
+    });
+    face.replaceChildren(next.firstChild);
+    if (moved.length) {
+      face.getBoundingClientRect();
+      moved.forEach(function (m) { m[0].setAttribute("d", m[1]); });
+    }
+    const mid = this._el("cmid"), dial = this._el("cdial");
+    mid.className = "cmid" + (this._kDial > 1.2 ? " small" : "");
+    if (show === null) {
+      mid.textContent = this._t("clock_try");
+      dial.setAttribute("aria-valuenow", "0");
+      dial.setAttribute("aria-valuetext", this._t("clock_try"));
+    } else {
+      const b = D.bands[show], ms = b.agg.n ? Math.round(b.agg.mean) : null;
+      const tests = b.agg.n ? pvtPlural(lang, "tests", b.agg.n) : this._t("no_tests");
+      mid.innerHTML = pvtEsc(this._band === null ? this._t("clock_best") : tests) + "<b>" + b.from + "–" + b.to + "</b>" +
+        (ms === null ? "" : "<i>" + ms + " ms</i>");
+      dial.setAttribute("aria-valuenow", String(show));
+      dial.setAttribute("aria-valuetext", this._valueText(pvtBandText(lang, "range", b.from, b.to), b.agg));
+    }
+    this._el("clegend").innerHTML = D.all.n ? pvtClockLegend(D.all.mean, lapse).map(function (x) {
+      return '<span class="lv-' + x.level + '">' + pvtEsc(self._t(x.key, x.vars)) + "</span>";
+    }).join("") : "";
+    const row = function (cls, label, ms, link) {
+      const tag = link ? "button" : "div";
+      return "<" + tag + ' class="crow lv-' + cls + '"' + (link ? ' type="button" title="' + pvtEsc(self._t("open", { entity: link })) + '"' : "") +
+        "><span>" + pvtEsc(label) + "</span><b>" + Math.round(ms) + " ms</b></" + tag + ">";
+    };
+    let rows = "";
+    if (D.best) {
+      for (const k of ["best", "slow"]) {
+        const b = D.bands[D.best[k]];
+        rows += row(pvtClockLevel(b.agg.mean, D.all.mean, lapse), this._t("row_" + k, { band: pvtBandText(lang, "between", b.from, b.to) }), b.agg.mean);
+      }
+    }
+    if (last) rows += row("last", pvtCap(pvtWhen(lang, new Date(last.t), new Date())), last.mean, this._c.mean_entity);
+    this._el("crows").innerHTML = rows;
+    this._el("crows").hidden = !rows;
+  }
+  _valueText(label, agg) {
+    return agg.n ? this._t("a_value", { label: label, ms: Math.round(agg.mean), tests: pvtPlural(this._lang, "tests", agg.n) })
+      : label + ", " + this._t("no_tests");
+  }
+  _renderPeriod() {
+    const D = this._data, chart = this._el("hchart"), lang = this._lang, self = this;
+    if (!D || !chart) return;
+    const note = this._el("hnote"), hn = this._el("hn"), period = this._period, now = new Date(), year = period === 365;
+    this._el("hdata").hidden = !D.all.n;
+    if (!D.all.n) {
+      hn.textContent = "";
+      note.textContent = this._t(this._storeError ? "h_unavailable" : (this._store ? "h_empty" : "h_loading"));
+      return;
+    }
+    const slots = this._slots = year ? pvtMonths(D.events, now) : pvtDays(D.events, period, now);
+    const labels = slots.map(function (s, i) {
+      if (year) return pvtFmtDate(lang, s.date, { month: "short" });
+      if (s.today) return self._t("today");
+      if (period === 7) return pvtFmtDate(lang, s.date, { weekday: "short" });
+      return (slots.length - 1 - i) % 7 ? "" : pvtFmtDate(lang, s.date, { day: "numeric", month: "short" });
+    });
+    this._kChart = this._scale("hchart");
+    chart.innerHTML = pvtPeriodSvg(slots, { labels: labels, lapse: this._lapse(), k: this._kChart, sel: this._slot,
+      capW: period === 30 ? 6 : 12, dot: period === 30 ? 2.5 : 4 });
+    const all = pvtSlotsAgg(slots), sel = this._slot === null ? null : slots[this._slot];
+    const agg = sel ? sel.agg : all, tests = agg.n ? pvtPlural(lang, "tests", agg.n) : this._t("no_tests");
+    const label = !sel ? this._t("pt_" + period)
+      : pvtFmtDate(lang, sel.date, year ? { month: "long", year: "numeric" } : { weekday: "short", day: "numeric", month: "short" });
+    this._el("hptitle").textContent = agg.n ? this._t("title_ms", { label: label, ms: Math.round(agg.mean) }) : label;
+    this._el("hpsub").textContent = sel && agg.n
+      ? this._t("lg_from_to", { from: Math.round(agg.low), to: Math.round(agg.high) }) + " " + PVT_DOT + " " + tests : tests;
+    chart.setAttribute("aria-valuemin", "0");
+    chart.setAttribute("aria-valuemax", String(slots.length - 1));
+    chart.setAttribute("aria-valuenow", String(this._slot === null ? slots.length - 1 : this._slot));
+    chart.setAttribute("aria-valuetext", this._valueText(label, agg));
+    this._el("hlrange").textContent = this._t(year ? "lg_range_year" : "lg_range");
+    hn.textContent = all.n ? this._t("h_summary", { ms: Math.round(all.mean), tests: pvtPlural(lang, "tests", all.n) }) : this._t("no_tests");
+    const parts = [this._t("h_note", { tests: pvtPlural(lang, "tests", D.all.n), date: pvtFmtDate(lang, new Date(D.events[0].t)) })];
+    if (this._store.imported) parts.push(this._t("h_imported", { n: this._store.imported }));
+    note.textContent = parts.join(" " + PVT_DOT + " ");
+  }
+
   /* ---------------- history store ---------------- */
   _storeGet() {
     return this._h.callWS({ type: "frontend/get_user_data", key: PVT_STORE_KEY })
@@ -1049,8 +1936,8 @@ class PvtVigilanceCard extends HTMLElement {
     }).then(function () {
       self._storeLoading = false;
       self._loadedAt = Date.now();
-      if (self._phase === "idle") self._refreshIdle(true);
       self._renderHistory();
+      if (self._phase === "idle") self._refreshIdle(true);
     });
   }
   _needsImport(store) {
@@ -1339,6 +2226,7 @@ class PvtVigilanceCard extends HTMLElement {
           self._setSaveNote("save_failed", false);
         });
       this._renderHistory();
+      if (this._clock) this._refreshClock(true);
     } else {
       this._setSaveNote(res.mean === null ? "no_valid" : "save_failed", false);
     }
@@ -1506,10 +2394,16 @@ function pvtEditorSchema(lang) {
   const num = function (name, min, max, step, unit) {
     return { name: name, selector: { number: { min: min, max: max, step: step, mode: "box", unit_of_measurement: unit } } };
   };
+  const pick = function (name, values, prefix) {
+    return { name: name, selector: { select: { mode: "dropdown", options: values.map(function (v) {
+      return { value: String(v), label: pvtT(lang, prefix + v) };
+    }) } } };
+  };
   const ent = function (name, domain) { return { name: name, selector: { entity: { domain: domain } } }; };
   return [
     { name: "title", selector: { text: {} } },
     { name: "icon", selector: { icon: {} } },
+    pick("layout", ["clock", "classic"], "ed_layout_"),
     { type: "expandable", name: "g_test", flatten: true, title: t("g_test"), icon: "mdi:timer-cog-outline", schema: [
       num("duration", 30, 600, 10, "s"),
       num("isi_min", 0.5, 10, 0.5, "s"),
@@ -1522,6 +2416,8 @@ function pvtEditorSchema(lang) {
     ] },
     { type: "expandable", name: "g_history", flatten: true, title: t("g_history"), icon: "mdi:history", schema: [
       { name: "show_history", selector: { boolean: {} } },
+      { name: "history_open", selector: { boolean: {} } },
+      pick("default_period", PVT_PERIODS, "p_"),
       num("band_start", 0, 23, 1, "h"),
       num("band_end", 1, 24, 1, "h"),
       num("band_size", 1, 12, 1, "h")
@@ -1543,6 +2439,14 @@ function pvtEditorSchema(lang) {
       ent("stat_count_entity", "sensor")
     ] }
   ];
+}
+
+/* Values of the form: a select works with strings. */
+function pvtFormData(config) {
+  const data = Object.assign({}, PVT_DEFAULTS, config);
+  data.layout = pvtLayout(data);
+  data.default_period = String(pvtPeriod(data.default_period));
+  return data;
 }
 
 /* ha-form is lazy-loaded by Home Assistant: load it through a built-in card editor. */
@@ -1582,6 +2486,7 @@ class PvtVigilanceCardEditor extends HTMLElement {
       };
       form.addEventListener("value-changed", function (ev) {
         const cfg = Object.assign({}, self._config, ev.detail.value);
+        cfg.default_period = pvtPeriod(cfg.default_period);
         for (const k of Object.keys(cfg)) {
           /* keep the YAML minimal: drop empty values and values equal to the defaults */
           if (cfg[k] === "" || cfg[k] === undefined || cfg[k] === null || cfg[k] === PVT_DEFAULTS[k]) delete cfg[k];
@@ -1594,7 +2499,7 @@ class PvtVigilanceCardEditor extends HTMLElement {
     }
     this._form.hass = this._hass;
     this._form.schema = pvtEditorSchema(pvtLang(this._hass));
-    this._form.data = Object.assign({}, PVT_DEFAULTS, this._config);
+    this._form.data = pvtFormData(this._config);
     this._renderHelpersPanel();
   }
 
@@ -1653,7 +2558,7 @@ class PvtVigilanceCardEditor extends HTMLElement {
     this._hpBusy = false;
     this._config = r.config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: r.config }, bubbles: true, composed: true }));
-    if (this._form) this._form.data = Object.assign({}, PVT_DEFAULTS, this._config);
+    if (this._form) this._form.data = pvtFormData(this._config);
     this._hpMsg = r.error
       ? { text: pvtT(lang, "ed_hp_fail", { error: r.error }), err: true }
       : { text: pvtT(lang, "ed_hp_done", { created: r.created, reused: r.reused }), err: false };

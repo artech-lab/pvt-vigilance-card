@@ -355,7 +355,7 @@ assert.equal(await txt(c7, "cverd"), "Riflessi brillanti");
 assert.equal(await txt(c7, "cline2"), "46 ms pi\u00f9 veloce della tua media");
 assert.equal(await txt(c7, "startlbl"), "Ripeti il test");
 assert.match(await txt(c7, "cmid"), /^La tua ora9\u201311282 ms$/);
-assert.match(await txt(c7, "crows"), /^Pi\u00f9 pronto tra le 9 e le 11282 msPi\u00f9 lento tra le 3 e le 5392 msOggi alle 08:46279 ms$/);
+assert.match(await txt(c7, "crows"), /^Pi\u00f9 pronto tra le 9 e le 11282 msPi\u00f9 lento tra le 3 e le 5392 ms$/);
 assert.match(await txt(c7, "clegend"), /^fino a 321 msda 322 a 354da 355, lapse$/);
 const dial = await c7.evaluate(() => { const r = window.card.shadowRoot.getElementById("cdial").getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 400 }; });
 const tapDial = (x, y) => c7.touchscreen.tap(dial.x + x * dial.s, dial.y + y * dial.s);
@@ -375,9 +375,6 @@ assert.equal(await vt("cdial"), "dalle 7 alle 9, 279 millisecondi, 1 test");
 await key(c7, "cdial", "ArrowRight"); await key(c7, "cdial", "ArrowRight");
 assert.equal(await vt("cdial"), "dalle 11 alle 13, nessun test");
 await key(c7, "cdial", "Escape");
-/* more-info of the mean time */
-await c7.evaluate(() => { window.card.addEventListener("hass-more-info", (ev) => { window.__info = ev.detail.entityId; }); window.card.shadowRoot.querySelector("button.crow").click(); });
-assert.equal(await c7.evaluate(() => window.__info), "input_number.m");
 /* history */
 assert.equal(await txt(c7, "hn"), "medio 300 ms \u00b7 4 test");
 assert.equal(await txt(c7, "hptitle"), "Ultimi 7 giorni: 300 ms");
@@ -424,7 +421,7 @@ await c8.context().close();
 const cDe = await open({ tests: HISTORY, lang: "de" });
 assert.equal(await txt(cDe, "hsub"), "Heute um 08:46 Uhr");
 assert.equal(await txt(cDe, "cline2"), "46 ms schneller als dein Durchschnitt");
-assert.match(await txt(cDe, "crows"), /^Am wachsten zwischen 9 und 11 Uhr282 msAm langsamsten zwischen 3 und 5 Uhr392 ms/);
+assert.match(await txt(cDe, "crows"), /^Am wachsten zwischen 9 und 11 Uhr282 msAm langsamsten zwischen 3 und 5 Uhr392 ms$/);
 await cDe.locator("#host").screenshot({ path: process.env.SHOT_DE || undefined });
 await cDe.context().close();
 /* narrow and wide cards, no history, two cards on the same page */

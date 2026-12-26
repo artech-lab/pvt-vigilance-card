@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- `clock` layout: the row with the time and mean of the last test above the start button. The time of the last
+  test is still shown by the clock hand and in the header.
+
 ## [2.0.0] - 2026-12-26
 
 ### Added

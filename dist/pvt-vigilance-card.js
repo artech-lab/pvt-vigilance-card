@@ -1274,12 +1274,10 @@ const PVT_CLOCK_CSS =
   ".clock .lv-fast::before{background:var(--primary-color);border-color:var(--pvt-line);}" +
   ".clock .lv-mid::before{background:var(--pvt-mid);border-color:var(--pvt-line);}" +
   ".clock .lv-lapse::before{background:var(--warning-color);border-color:var(--pvt-warn);}" +
-  ".clock .lv-last::before{background:var(--secondary-text-color);border-color:var(--secondary-text-color);}" +
   ".crows{border-top:1px solid var(--divider-color);padding:8px 0;}" +
   ".crow{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:30px;padding:0;border:none;background:none;" +
   "font:inherit;font-size:14px;text-align:start;color:var(--primary-text-color);}" +
   ".crow span{flex:1;min-width:0;}.crow b{font-weight:500;white-space:nowrap;}" +
-  "button.crow{cursor:pointer;}button.crow:hover span{text-decoration:underline;}" +
   ".cbtn{width:100%;height:48px;border:none;border-radius:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;" +
   "font:inherit;font-size:15px;font-weight:500;color:var(--text-primary-color);background:var(--primary-color);}" +
   ".cbtn.tonal{color:var(--primary-text-color);background:var(--pvt-tonal);}" +
@@ -1667,11 +1665,6 @@ class PvtVigilanceCard extends HTMLElement {
       const from = self._bandShown();
       pick(from === null ? (step > 0 ? 0 : 11) : (from + step + 12) % 12);
     });
-    this._el("crows").addEventListener("click", function (ev) {
-      const ent = self._c.mean_entity;
-      if (!ev.target.closest("button") || !self._has(ent)) return;
-      self.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: ent }, bubbles: true, composed: true }));
-    });
     if (typeof ResizeObserver !== "undefined") {
       if (this._ro) this._ro.disconnect();
       /* the drawings scale with the card: redraw to keep the text at 12 px */
@@ -1849,10 +1842,8 @@ class PvtVigilanceCard extends HTMLElement {
     this._el("clegend").innerHTML = D.all.n ? pvtClockLegend(D.all.mean, lapse).map(function (x) {
       return '<span class="lv-' + x.level + '">' + pvtEsc(self._t(x.key, x.vars)) + "</span>";
     }).join("") : "";
-    const row = function (cls, label, ms, link) {
-      const tag = link ? "button" : "div";
-      return "<" + tag + ' class="crow lv-' + cls + '"' + (link ? ' type="button" title="' + pvtEsc(self._t("open", { entity: link })) + '"' : "") +
-        "><span>" + pvtEsc(label) + "</span><b>" + Math.round(ms) + " ms</b></" + tag + ">";
+    const row = function (cls, label, ms) {
+      return '<div class="crow lv-' + cls + '"><span>' + pvtEsc(label) + "</span><b>" + Math.round(ms) + " ms</b></div>";
     };
     let rows = "";
     if (D.best) {
@@ -1861,7 +1852,6 @@ class PvtVigilanceCard extends HTMLElement {
         rows += row(pvtClockLevel(b.agg.mean, D.all.mean, lapse), this._t("row_" + k, { band: pvtBandText(lang, "between", b.from, b.to) }), b.agg.mean);
       }
     }
-    if (last) rows += row("last", pvtCap(pvtWhen(lang, new Date(last.t), new Date())), last.mean, this._c.mean_entity);
     this._el("crows").innerHTML = rows;
     this._el("crows").hidden = !rows;
   }

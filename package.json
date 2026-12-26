@@ -1,6 +1,6 @@
 {
   "name": "pvt-vigilance-card",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Home Assistant dashboard card for the 3-minute brief Psychomotor Vigilance Test (PVT-B), with persistent reaction-time history.",
   "private": true,
   "license": "GPL-3.0-or-later",

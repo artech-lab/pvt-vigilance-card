@@ -25,7 +25,7 @@
  * The source is UTF-8 (no BOM, LF). Invisible characters are written as \u escapes.
  */
 
-const PVT_VERSION = "2.0.0";
+const PVT_VERSION = "2.0.1";
 const PVT_TAG = "pvt-vigilance-card";
 const PVT_EDITOR_TAG = PVT_TAG + "-editor";
 const PVT_REPO_URL = "https://github.com/artech-lab/pvt-vigilance-card";

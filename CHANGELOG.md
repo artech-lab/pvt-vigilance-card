@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-26
+
 ### Removed
 
 - `clock` layout: the row with the time and mean of the last test above the start button. The time of the last
@@ -64,6 +66,7 @@ First public release.
 - Warning in the browser console when two copies of the card are loaded.
 - Unit tests, browser end-to-end tests, HACS validation and release workflows.
 
-[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/artech-lab/pvt-vigilance-card/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.0.1
 [2.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v2.0.0
 [1.0.0]: https://github.com/artech-lab/pvt-vigilance-card/releases/tag/v1.0.0
